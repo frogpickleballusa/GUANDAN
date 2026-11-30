@@ -118,7 +118,8 @@
     S.hands = hands;
     S.last = null; S.passed = []; S.out = []; S.result = null;
     S.tribute = []; S.log = [];
-    let lead = 0;
+    // a brand-new game: a random player leads the first hand (later hands are led by the tribute payer or the winner)
+    let lead = Math.floor(Math.random() * S.n);
     if (prev) {
       const L = S.L, out = prev.out, T = prev.T;
       const winners = out.filter(i => team(i) === T).slice(0, prev.payers);
