@@ -225,7 +225,7 @@ let uid = null, code = null, seats = E8(), S = null, cfg = { n: 4, levels: [2, 2
 let handDown = false, swallowTap = 0, dealing = false, dealt = new Set(), dealtKey = null;
 let preplay = new Map(), pre = new Set(), showHist = false, wasMine = false;
 let pn = {}, bySuit = ls.get('gd6suit') === '1';
-let unsubs = [], sel = new Set(), msg = '', msgErr = false, busy = false;
+let unsubs = [], sel = new Set(), msg = '', msgErr = false, busy = false, sendingAt = 0, lastEvent = 0;
 
 function cardHTML(id, L, cls = '') {
   const c = GD.P(id);
@@ -251,10 +251,19 @@ function ctrlSeat() {
   return S && m.includes(S.turn) ? S.turn : m[0];
 }
 // ---- server calls: every change goes through the "game" function, which checks it and saves it
-async function call(action, extra = {}) {
+// Every request gives up after a few seconds instead of hanging: a stalled request on a weak connection
+// used to leave a play showing on the sender's screen while nobody else ever received it.
+const CALL_TIMEOUT = 7000;
+async function call(action, extra = {}, opts = {}) {
   if (!sb || !uid) { say('Still connecting…', true); return false; }
   try {
-    const { data, error } = await sb.functions.invoke('game', { body: { action, code, ...extra } });
+    const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    let timer = null;
+    const timedOut = new Promise(res => { timer = setTimeout(() => { try { ctl?.abort(); } catch (e) {} res({ timeout: true }); }, opts.timeout || CALL_TIMEOUT); });
+    const r = await Promise.race([sb.functions.invoke('game', { body: { action, code, ...extra }, ...(ctl ? { signal: ctl.signal } : {}) }), timedOut]);
+    clearTimeout(timer);
+    if (r.timeout) { if (!opts.quiet) say('The server did not answer in time (slow connection?).', true); return opts.timeoutValue ?? false; }
+    const { data, error } = r;
     if (error) {
       let detail = '';
       try { const r = error.context; if (r && typeof r.text === 'function') { detail = (await r.text()).slice(0, 200); if (r.status) detail = r.status + ' ' + detail; } } catch (e) {}
@@ -414,6 +423,7 @@ function playDeal(me) {
 }
 function applyRow(row) {
   if (!row || row.code !== code) return;
+  lastEvent = Date.now();
   if (row.ver < rowVer) return;
   rowVer = row.ver;
   cfg = row.cfg || cfg;
@@ -435,6 +445,7 @@ function scheduleBot() {
 }
 function applyHand(h) {
   if (!h || h.code !== code) return;
+  lastEvent = Date.now();
   myHands[h.seat] = { cards: h.cards || [], opts: h.opts || null };
   build(); render(); setTimeout(autoPass, 0);
 }
@@ -442,10 +453,12 @@ async function refresh() {
   if (!sb || !code) return;
   lastRead = Date.now();
   try {
-    const [{ data: row }, { data: hs }] = await Promise.all([
+    const got = await Promise.race([Promise.all([
       sb.from('rooms').select('code,cfg,seats,pub,ver').eq('code', code).maybeSingle(),
       sb.from('hands').select('code,seat,cards,opts').eq('code', code),
-    ]);
+    ]), new Promise(res => setTimeout(() => res(null), 6000))]);
+    if (!got) return;   // no answer: the next check will try again
+    const [{ data: row }, { data: hs }] = got;
     if (!row) { say('Table ' + code + ' was not found. Check the code.', true); return; }
     myHands = {}; (hs || []).forEach(h => { myHands[h.seat] = { cards: h.cards || [], opts: h.opts || null }; });
     rowVer = -1; applyRow(row);
@@ -521,6 +534,9 @@ setInterval(() => {
 }, 250);
 // backup when the live connection drops: re-read the table every 4 s
 setInterval(() => { if (code && sb && !live && Date.now() - lastRead > 4000) refresh(); }, 1000);
+// the live connection can also go quiet without saying so (phones do this): during a game, re-read the
+// table if nothing has arrived for 8 s, so a stuck screen fixes itself
+setInterval(() => { if (code && sb && live && S && S.phase !== 'over' && Date.now() - Math.max(lastEvent, lastRead) > 8000) refresh(); }, 2000);
 
 async function sit(i) {
   const nm = ($('#nm').value || ls.get('gd6name') || '').trim();
@@ -538,6 +554,7 @@ async function nextHand() { if (busy) return; busy = true; await call('nextHand'
 const isHost = () => !!S && S.host === uid;
 async function act(kind) {
   if (!S || busy) return;
+  if (sendingAt && Date.now() - sendingAt > CALL_TIMEOUT + 2000) busy = false;   // never stay stuck
   const seat = ctrlSeat(), ids = [...sel];
   if (S.undoReq) return say('Paused while the host decides on a take-back.', true);
   if (S.paused) return say('The game is paused. Tap Resume to keep playing.', true);
@@ -551,10 +568,23 @@ async function act(kind) {
   }
   if (err) return say(err, true);
   cur.hasPrev = true; cur.prevSeat = seat; cur.timedOut = null;
-  S = cur; sel.clear(); msg = ''; busy = true; render();
-  const ok = await call(kind, kind === 'play' ? { seat, ids } : { seat });
-  busy = false;
-  if (!ok) refresh();
+  S = cur; sel.clear(); msg = kind === 'play' ? 'Sending…' : ''; msgErr = false; busy = true; sendingAt = Date.now(); render();
+  let ok = false;
+  try {
+    ok = await call(kind, kind === 'play' ? { seat, ids } : { seat }, { quiet: true, timeoutValue: 'timeout' });
+  } finally { busy = false; sendingAt = 0; }
+  if (ok === 'timeout' || !ok) {
+    // find out from the server whether the move actually landed before telling the player anything
+    await refresh();
+    const landed = S && (kind === 'play' ? ids.every(id => !(S.hands[seat] || []).includes(id)) : S.turn !== seat);
+    if (ok === 'timeout') {
+      if (landed) msg = '';
+      else if (S && S.turn === seat && S.phase === 'play') {
+        if (kind === 'play') sel = new Set(ids.filter(id => (S.hands[seat] || []).includes(id)));
+        say((kind === 'play' ? 'Your play' : 'Your pass') + " didn't reach the server (slow connection). Tap " + (kind === 'play' ? 'Play' : 'Pass') + ' again.', true);
+      } else say("Your move didn't reach the server in time.", true);
+    }
+  } else if (msg === 'Sending…') msg = '';
   render(); setTimeout(autoPass, 0);
 }
 const askUndo = () => call('askUndo');
