@@ -461,22 +461,23 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
   const EX = {
     // tunable weights (set by bot-vs-bot testing)
     GROUP: 10, PASS_T: 0, THREAT_T: 9, BLOCK_N: 4, FEED_MAX: 1, ENDGAME: 3, LOWSINGLE: 1.2,
-    PRO_LEAD: 0, PRO_BOMB: 0, SUPPORT: 0, MEMORY: 0, MEM_BONUS: 3,
+    PRO_LEAD: 0, PRO_BOMB: 0, SUPPORT: 0, MEMORY: 0, MEM_BONUS: 3, LEADV: 0, BOMBV: 10, SMART_BACK: 1,
   };
   const strOf = v => (v >= 10 ? (v - 9) * 1.2 : 0);
   // card memory: for the decision being made, which singles/pairs/triples can no longer be beaten
   // (only bombs could top them), worked out from cards everyone has seen played
   let BOSS = null;
+  let CUR = EX; // weights for the decision being made (lets testing compare settings seat by seat)
   function groupCost(g) {
-    if (BOSS && ['1', '2', '3'].includes(g.t) && BOSS(g.v, g.n)) return EX.GROUP - strOf(g.v) - EX.MEM_BONUS - (g.t === '1' && g.v <= 7 ? 0 : 0);
+    if (BOSS && ['1', '2', '3'].includes(g.t) && BOSS(g.v, g.n)) return CUR.GROUP - strOf(g.v) - CUR.MEM_BONUS - (g.t === '1' && g.v <= 7 ? 0 : 0);
     switch (g.t) {
-      case 'kb': return -16;
-      case 'sf': return -9;
-      case 'bomb': return -6 - (g.n - 4) * 1.5 - (g.v - 8) * 0.2;
-      case '1': return EX.GROUP - strOf(g.v) + (g.v <= 7 ? EX.LOWSINGLE : 0);
-      case '2': case '3': return EX.GROUP - strOf(g.v);
-      case 'fh': return EX.GROUP - strOf(g.v) * 0.6;
-      default: return EX.GROUP - Math.max(0, g.top - 10) * 0.8; // st, tube, plate
+      case 'kb': return -CUR.BOMBV - 10;
+      case 'sf': return -CUR.BOMBV - 3;
+      case 'bomb': return -CUR.BOMBV - (g.n - 4) * 1.5 - (g.v - 8) * 0.2;
+      case '1': return CUR.GROUP - strOf(g.v) + (g.v <= 7 ? CUR.LOWSINGLE : 0);
+      case '2': case '3': return CUR.GROUP - strOf(g.v);
+      case 'fh': return CUR.GROUP - strOf(g.v) * 0.6;
+      default: return CUR.GROUP - Math.max(0, g.top - 10) * 0.8; // st, tube, plate
     }
   }
 
@@ -506,7 +507,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
       // wilds: each goes where it helps most (grow a bomb, make a triple a bomb, a pair a triple...) or stays a single
       for (const w of wl) {
         let bestI = -1, bestGain = strOf(15) * 0 ; // keeping it as a single
-        const asSingle = EX.GROUP - strOf(15);
+        const asSingle = CUR.GROUP - strOf(15);
         gs.forEach((g, i) => {
           if (!['1', '2', '3', 'bomb'].includes(g.t) || g.v > 15) return;
           const before = groupCost(g);
@@ -581,6 +582,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 
   function decideExpert(S, seat) {
     const X = S._exTune && S._exTune[seat] ? { ...EX, ...S._exTune[seat] } : EX;
+    CUR = X;
     const hand = S.hands[seat], L = S.L, n = S.n, team = GD.team;
     const table = S.last ? S.last.c : null;
     BOSS = null;
@@ -638,7 +640,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
       pool.sort((a, b) => (groupCost(b) - groupCost(a)) || (b.n - a.n));
       if (endgame) {
         // keep control: lead the strongest non-bomb first if it is likely to hold, otherwise the weakest
-        const ctrl = pool.filter(g => groupCost(g) <= EX.GROUP - 5);
+        const ctrl = pool.filter(g => groupCost(g) <= X.GROUP - 5);
         if (ctrl.length) return ctrl[0].ids;
       }
       return pool[0].ids;
@@ -661,7 +663,19 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
     if (X.PRO_BOMB) { threat = lastN <= 7 || oppMin <= 3; bombOK = (lastN <= 3 || (lastN >= 5 && lastN <= 7)) && lastN !== 4; }
     // support: a teammate is close to going out and we are not, so win the lead for them
     if (X.SUPPORT && mateMin <= 5 && mateMin < hand.length) { threat = true; if (bombOK === false) bombOK = true; }
-    const scored = cands.map(x => ({ x, d: delta(x) + (x.c.p ? 0 : 0) }));
+    // winning the lead is worth something: it lets us play one of our own combinations.
+    // Rough chance this answer holds the trick: high cards and bombs usually do, low ones rarely,
+    // and the more players still to act after us, the lower it is.
+    const after = opps.length + mates.length;
+    const holdChance = c => {
+      if (c.p) return 0.85;
+      const top = ['st', 'tube', 'plate'].includes(c.t) ? c.v + (c.t === 'st' ? 4 : c.t === 'tube' ? 2 : 1) : c.v;
+      return Math.max(0, Math.min(1, (top - 10) / 6)) * (3 / Math.max(3, after));
+    };
+    const leadWorth = X.LEADV * Math.min(1, Math.max(0, D.groups.length - 1) / 3);
+    // bombs are kept whole when planning the hand (BOMBV), but spending one is judged at the normal price
+    const bombRefund = x => (x.c.p ? X.BOMBV - 6 : 0);
+    const scored = cands.map(x => ({ x, d: delta(x) - bombRefund(x) - leadWorth * holdChance(x.c) }));
     let limit = X.PASS_T;
     if (endgame) limit = X.THREAT_T + 4;
     else if (threat) limit = X.THREAT_T;
@@ -691,7 +705,20 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
         if (typeof t !== 'object') continue;
         if (t.gave && !t.back && isBot(S.uids[t.to])) {
           const r = GD.sortHand(GD.returnable(S, t.to), S.L);
-          GD.giveBack(S, t.to, r[r.length - 1]); changed = true;
+          let pick = r[r.length - 1];
+          const lv = (S.botLevels || [])[t.to];
+          const X = S._exTune && S._exTune[t.to] ? { ...EX, ...S._exTune[t.to] } : EX;
+          if (lv === 'expert' && X.SMART_BACK) {
+            // give back the card whose loss hurts our hand plan least (never a bomb piece if avoidable)
+            CUR = X;
+            const h = S.hands[t.to];
+            let best = Infinity;
+            for (const id of new Set(r)) {
+              const c = decompose(h.filter(x => x !== id), S.L, S.n).cost + GD.ov(GD.P(id).r, S.L) * 0.01;
+              if (c < best) { best = c; pick = id; }
+            }
+          }
+          GD.giveBack(S, t.to, pick); changed = true;
         }
       }
       return changed;
