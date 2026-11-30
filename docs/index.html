@@ -360,7 +360,7 @@ function animatePlay(me) {
   });
   playedFrom = {};
   if (isBomb) {                                               // bombs: table shake + gold flash, harder for bigger bombs
-    const hit = t === 'kb' ? 2.2 : Math.min(2, 0.8 + (S.last.c.n - 4) * 0.15);
+    const hit = t === 'kb' ? 2.2 : Math.min(2, 0.8 + (lp.c.n - 4) * 0.15);
     const land = 460 + (k - 1) * 30;
     const felt = $('#felt'), f = document.createElement('div'); f.className = 'flash'; felt.appendChild(f);
     f.animate([{ opacity: 0 }, { opacity: Math.min(1, .5 + hit * .2) }, { opacity: 0 }], { duration: 500, delay: land, easing: 'ease-out' }).onfinish = () => f.remove();
@@ -568,7 +568,8 @@ async function act(kind) {
   }
   if (err) return say(err, true);
   cur.hasPrev = true; cur.prevSeat = seat; cur.timedOut = null;
-  S = cur; sel.clear(); msg = kind === 'play' ? 'Sending…' : ''; msgErr = false; busy = true; sendingAt = Date.now(); render();
+  S = cur; sel.clear(); msg = kind === 'play' ? 'Sending…' : ''; msgErr = false; busy = true; sendingAt = Date.now();
+  try { render(); } catch (e) { console.warn('render', e); }   // whatever happens on screen, the move still gets sent
   let ok = false;
   try {
     ok = await call(kind, kind === 'play' ? { seat, ids } : { seat }, { quiet: true, timeoutValue: 'timeout' });
@@ -669,7 +670,7 @@ function render() {
   } else {
     feltEl.innerHTML = html + `<div class="mid">${mid}</div>`;
   }
-  animatePlay(me);
+  try { animatePlay(me); } catch (e) { console.warn('animation', e); }   // a broken animation must never stop the page
   // hand
   const hw = $('#handWrap');
   hw.hidden = !(S && me >= 0 && (S.phase === 'play' || S.phase === 'return'));
