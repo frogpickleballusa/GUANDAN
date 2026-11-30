@@ -360,6 +360,8 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
   // level 'medium' plays its own hand well; 'hard' also plays for its team (feeds a teammate who is
   // nearly out, avoids handing an opponent the shape they can go out on, and blocks opponents harder).
   function decide(S, seat, level) {
+    BOSS = null;
+    if (level === 'expert') return decideExpert(S, seat);
     if (level === 'hard') return decideHard(S, seat);
     return decideMedium(S, seat);
   }
@@ -451,6 +453,232 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
     return null;
   }
 
+
+  // ================= Expert =================
+  // Plans the whole hand: splits it into the fewest, strongest combinations (using wild hearts to build
+  // bombs or fill runs), sheds weak combinations early, keeps bombs and big jokers for control,
+  // blocks opponents who are close to going out, and feeds or protects a teammate.
+  const EX = {
+    // tunable weights (set by bot-vs-bot testing)
+    GROUP: 10, PASS_T: 0, THREAT_T: 9, BLOCK_N: 4, FEED_MAX: 1, ENDGAME: 3, LOWSINGLE: 1.2,
+    PRO_LEAD: 0, PRO_BOMB: 0, SUPPORT: 0, MEMORY: 0, MEM_BONUS: 3,
+  };
+  const strOf = v => (v >= 10 ? (v - 9) * 1.2 : 0);
+  // card memory: for the decision being made, which singles/pairs/triples can no longer be beaten
+  // (only bombs could top them), worked out from cards everyone has seen played
+  let BOSS = null;
+  function groupCost(g) {
+    if (BOSS && ['1', '2', '3'].includes(g.t) && BOSS(g.v, g.n)) return EX.GROUP - strOf(g.v) - EX.MEM_BONUS - (g.t === '1' && g.v <= 7 ? 0 : 0);
+    switch (g.t) {
+      case 'kb': return -16;
+      case 'sf': return -9;
+      case 'bomb': return -6 - (g.n - 4) * 1.5 - (g.v - 8) * 0.2;
+      case '1': return EX.GROUP - strOf(g.v) + (g.v <= 7 ? EX.LOWSINGLE : 0);
+      case '2': case '3': return EX.GROUP - strOf(g.v);
+      case 'fh': return EX.GROUP - strOf(g.v) * 0.6;
+      default: return EX.GROUP - Math.max(0, g.top - 10) * 0.8; // st, tube, plate
+    }
+  }
+
+  // Split a hand into combinations. Returns {groups:[{t,n,v,top?,ids}], cost}.
+  function decompose(hand, L, nPlayers) {
+    const P = GD.P, ov = GD.ov;
+    const nat = {}, wild = [], jok = [];
+    for (const id of hand) {
+      const c = P(id);
+      if (c.s === 'J') jok.push(id);
+      else if (GD.isWild(c, L)) wild.push(id);
+      else (nat[c.r] = nat[c.r] || []).push(id);
+    }
+    const R = r => (r === 1 ? 14 : r);
+    let best = null, nodes = 0;
+    const finish = (natM, wl, runs) => {
+      // base groups by count
+      let gs = [];
+      for (const r in natM) {
+        const ids = natM[r]; if (!ids.length) continue;
+        const v = ov(+r, L), n = ids.length;
+        gs.push({ t: n >= 4 ? 'bomb' : String(n), n, v, ids: ids.slice() });
+      }
+      // jokers: a full set is a joker bomb, otherwise each is a single (big jokers win tricks alone)
+      if (jok.length === nPlayers) gs.push({ t: 'kb', n: jok.length, v: 99, ids: jok.slice() });
+      else jok.forEach(id => gs.push({ t: '1', n: 1, v: P(id).r, ids: [id] }));
+      // wilds: each goes where it helps most (grow a bomb, make a triple a bomb, a pair a triple...) or stays a single
+      for (const w of wl) {
+        let bestI = -1, bestGain = strOf(15) * 0 ; // keeping it as a single
+        const asSingle = EX.GROUP - strOf(15);
+        gs.forEach((g, i) => {
+          if (!['1', '2', '3', 'bomb'].includes(g.t) || g.v > 15) return;
+          const before = groupCost(g);
+          const nn = g.n + 1, ng = { t: nn >= 4 ? 'bomb' : String(nn), n: nn, v: g.v };
+          const gain = before - groupCost(ng) - asSingle; // compare with leaving the wild as its own single
+          if (gain > bestGain) { bestGain = gain; bestI = i; }
+        });
+        if (bestI >= 0) { const g = gs[bestI]; g.n++; g.ids = [...g.ids, w]; g.t = g.n >= 4 ? 'bomb' : String(g.n); }
+        else gs.push({ t: '1', n: 1, v: 15, ids: [w] });
+      }
+      // full houses: lowest triples take lowest pairs (never break a high pair for it)
+      const tr = gs.filter(g => g.t === '3' && g.v < 16).sort((a, b) => a.v - b.v);
+      const pr = gs.filter(g => g.t === '2' && g.v < 14).sort((a, b) => a.v - b.v);
+      for (const t of tr) {
+        const p = pr.shift(); if (!p) break;
+        t.t = 'fh'; t.n = 5; t.ids = [...t.ids, ...p.ids]; gs = gs.filter(g => g !== p);
+      }
+      gs = gs.concat(runs);
+      const cost = gs.reduce((a, g) => a + groupCost(g), 0);
+      if (!best || cost < best.cost) best = { groups: gs, cost };
+    };
+    // try taking runs (straight flushes, straights, tubes, plates), filling gaps with wilds
+    const rec = (natM, wl, runs, depth, minKey) => {
+      nodes++;
+      finish(natM, wl, runs);
+      if (depth >= 3 || nodes > 160) return;
+      const tries = [];
+      const take = (len, w, s, suit) => {
+        const rs = Array.from({ length: len }, (_, k) => s + k);
+        let need = 0;
+        for (const r of rs) { const have = (natM[R(r)] || []).filter(id => !suit || id[1] === suit).length; need += Math.max(0, w - have); }
+        if (need > wl.length) return;
+        tries.push({ len, w, s, suit, need, rs });
+      };
+      for (let s = 1; s <= 10; s++) { take(5, 1, s, null); for (const su of ['S', 'H', 'C', 'D']) take(5, 1, s, su); }
+      for (let s = 1; s <= 12; s++) take(3, 2, s, null);
+      for (let s = 1; s <= 13; s++) take(2, 3, s, null);
+      tries.forEach((x, k) => {
+        const key = k; if (key < minKey) return;
+        // build the run
+        const m = {}; for (const r in natM) m[r] = natM[r].slice();
+        const ids = []; let wl2 = wl.slice();
+        for (const r of x.rs) {
+          const arr = m[R(r)] || [];
+          let got = 0;
+          for (let i = arr.length - 1; i >= 0 && got < x.w; i--) { if (!x.suit || arr[i][1] === x.suit) { ids.push(arr[i]); arr.splice(i, 1); got++; } }
+          m[R(r)] = arr;
+          while (got < x.w) { ids.push(wl2.pop()); got++; }
+        }
+        const t = x.suit ? 'sf' : x.len === 5 ? 'st' : x.w === 2 ? 'tube' : 'plate';
+        rec(m, wl2, [...runs, { t, n: ids.length, v: x.s, top: x.s + x.len - 1, ids }], depth + 1, k);
+      });
+    };
+    rec(nat, wild, [], 0, 0);
+    return best;
+  }
+
+  function expertCands(hand, L, D) {
+    const P = GD.P, seen = new Set(), out = [];
+    const add = (ids, extra) => { const k = ids.slice().sort().join(','); if (seen.has(k)) return; seen.add(k); out.push({ ids, ...extra }); };
+    D.groups.forEach(g => add(g.ids, { planned: true }));
+    candidates(hand, L).forEach(x => add(x.ids, {}));
+    // wild-aided sets: single/pair/triple/bomb of a rank plus wild hearts
+    const wild = hand.filter(id => GD.isWild(P(id), L));
+    if (wild.length) {
+      const nat = {};
+      hand.forEach(id => { const c = P(id); if (c.s !== 'J' && !GD.isWild(c, L)) (nat[c.r] = nat[c.r] || []).push(id); });
+      for (const r in nat) for (let k = 1; k <= nat[r].length; k++) for (let w = 1; w <= wild.length; w++) add([...nat[r].slice(0, k), ...wild.slice(0, w)], {});
+    }
+    return out;
+  }
+
+  function decideExpert(S, seat) {
+    const X = S._exTune && S._exTune[seat] ? { ...EX, ...S._exTune[seat] } : EX;
+    const hand = S.hands[seat], L = S.L, n = S.n, team = GD.team;
+    const table = S.last ? S.last.c : null;
+    BOSS = null;
+    if (X.MEMORY && S.rec) {
+      // copies of each value still unseen by this bot: full deck minus cards played this hand minus own hand
+      const decks = n / 2, unseen = {};
+      for (let r = 2; r <= 14; r++) unseen[GD.ov(r, L)] = (unseen[GD.ov(r, L)] || 0) + 4 * decks;
+      unseen[15] -= decks; unseen[16] = decks; unseen[17] = decks; unseen.w = 2 * 0 + decks; // wild hearts
+      const seen = id => { const c = GD.P(id); if (GD.isWild(c, L)) unseen.w--; else unseen[c.s === 'J' ? c.r : GD.ov(c.r, L)]--; };
+      for (const m of S.rec.moves) if (m.t === 'play') m.ids.forEach(seen);
+      hand.forEach(seen);
+      BOSS = (v, k) => {
+        if (v >= 17) return true;
+        for (let u = v + 1; u <= 17; u++) if ((unseen[u] || 0) + (u <= 15 ? Math.max(0, unseen.w) : 0) >= k) return false;
+        return true;
+      };
+    }
+    const D = decompose(hand, L, n);
+    const live = i => S.hands[i].length > 0;
+    const mates = [], opps = [];
+    for (let i = 0; i < n; i++) if (i !== seat && live(i)) (team(i) === team(seat) ? mates : opps).push(i);
+    const mateMin = mates.length ? Math.min(...mates.map(i => S.hands[i].length)) : 99;
+    const oppMin = opps.length ? Math.min(...opps.map(i => S.hands[i].length)) : 99;
+    const cands = expertCands(hand, L, D).map(x => ({ ...x, c: GD.choose(x.ids, L, table, n) })).filter(x => x.c);
+    if (!cands.length) return null;
+    const finishing = cands.find(x => x.ids.length === hand.length);
+    if (finishing) return finishing.ids;
+    // how much worse the rest of the hand gets after playing x (negative = good: a weak group is gone)
+    const delta = x => {
+      const rest = hand.filter(id => !x.ids.includes(id));
+      return decompose(rest, L, n).cost - D.cost;
+    };
+    const nonBomb = D.groups.filter(g => !['bomb', 'sf', 'kb'].includes(g.t));
+    const bombs = D.groups.length - nonBomb.length;
+    const endgame = bombs >= 1 && nonBomb.length <= X.ENDGAME;   // bombs can win the lead enough times to go out
+
+    if (!table) {
+      // feed a teammate who is on their last card
+      if (mateMin <= X.FEED_MAX) {
+        const feed = cands.filter(x => !x.c.p && x.ids.length === mateMin).map(x => ({ x, d: delta(x) })).sort((a, b) => a.x.c.v - b.x.c.v || a.d - b.d);
+        if (feed.length) return feed[0].x.ids;
+      }
+      // lead a planned weak group; avoid shapes an opponent could go out on
+      const danger = new Set(opps.map(i => S.hands[i].length).filter(k => k <= 3));
+      const risky = g => ['1', '2', '3'].includes(g.t) && danger.has(g.n);
+      let pool = nonBomb.filter(g => !risky(g));
+      // experts' endgame table: what to lead against an opponent's remaining card count
+      if (X.PRO_LEAD && oppMin <= 10) {
+        const want = { 10: ['2'], 9: ['1'], 8: ['st', 'fh'], 7: ['st', 'fh'], 6: ['3', 'fh', 'st', 'tube', 'plate'], 5: ['2'] }[oppMin];
+        if (want) { const pick = pool.filter(g => want.includes(g.t)); if (pick.length) pool = pick; }
+      }
+      if (!pool.length) pool = nonBomb.slice().sort((a, b) => b.v - a.v).slice(0, 1);   // only risky ones: lead the highest
+      if (!pool.length) pool = D.groups.slice().sort((a, b) => groupCost(b) - groupCost(a)); // only bombs left
+      // weakest first; among similar weakness shed more cards
+      pool.sort((a, b) => (groupCost(b) - groupCost(a)) || (b.n - a.n));
+      if (endgame) {
+        // keep control: lead the strongest non-bomb first if it is likely to hold, otherwise the weakest
+        const ctrl = pool.filter(g => groupCost(g) <= EX.GROUP - 5);
+        if (ctrl.length) return ctrl[0].ids;
+      }
+      return pool[0].ids;
+    }
+
+    const lastSeat = S.last.seat;
+    if (team(lastSeat) === team(seat)) {
+      // a teammate holds the trick: only take it if that leaves us one group from going out
+      const best = cands.filter(x => !x.c.p).map(x => ({ x, d: delta(x) })).sort((a, b) => a.d - b.d)[0];
+      if (best) {
+        const rest = hand.filter(id => !best.x.ids.includes(id));
+        if (decompose(rest, L, n).groups.length <= 1 && S.hands[lastSeat].length > 3) return best.x.ids;
+      }
+      return null;
+    }
+    const lastN = S.hands[lastSeat].length;
+    let threat = lastN <= 5 || oppMin <= 3;
+    // experts: bomb an opponent left with 5-7 cards (or 3 or fewer), never one with exactly 4
+    let bombOK = null;
+    if (X.PRO_BOMB) { threat = lastN <= 7 || oppMin <= 3; bombOK = (lastN <= 3 || (lastN >= 5 && lastN <= 7)) && lastN !== 4; }
+    // support: a teammate is close to going out and we are not, so win the lead for them
+    if (X.SUPPORT && mateMin <= 5 && mateMin < hand.length) { threat = true; if (bombOK === false) bombOK = true; }
+    const scored = cands.map(x => ({ x, d: delta(x) + (x.c.p ? 0 : 0) }));
+    let limit = X.PASS_T;
+    if (endgame) limit = X.THREAT_T + 4;
+    else if (threat) limit = X.THREAT_T;
+    else if (hand.length <= 10) limit = 2;
+    const ok = scored.filter(s => s.d <= limit && (!s.x.c.p || (bombOK === null ? (threat || endgame || hand.length <= 8) : (bombOK || endgame))));
+    if (!ok.length) return null;
+    // blocking: an opponent is close to going out -> play our highest acceptable answer, not the cheapest
+    if (oppMin <= X.BLOCK_N && !ok[0].x.c.p) {
+      const plain = ok.filter(s => !s.x.c.p).sort((a, b) => b.x.c.v - a.x.c.v || a.d - b.d);
+      if (plain.length) return plain[0].x.ids;
+    }
+    ok.sort((a, b) => a.d - b.d || a.x.c.v - b.x.c.v);
+    // prefer a plain answer over a bomb when both are acceptable
+    const plain = ok.filter(s => !s.x.c.p);
+    return (plain[0] || ok[0]).x.ids;
+  }
+
   // Apply every pending bot action that is due right now. Returns true if anything changed.
   function act(S) {
     let changed = false;
@@ -479,7 +707,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
     return false;
   }
 
-  Object.assign(B, { isBot, botUid, decide, act, candidates });
+  Object.assign(B, { isBot, botUid, decide, act, candidates, decompose, EX });
 })(typeof module !== 'undefined' && module.exports ? module.exports : (globalThis.BOT = {}));
 
 
@@ -492,6 +720,8 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
   const RANKS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
   const TIMERS = [0, 10, 15, 20, 30, 45, 60];
   const clone = x => JSON.parse(JSON.stringify(x));
+  const LEVELS = ['medium', 'hard', 'expert'];
+  const lvl = v => (LEVELS.includes(v) ? v : 'medium');
   const cleanName = v => String(v ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16);
   const strip = x => { const c = clone({ ...x, prev: null, recaps: null }); delete c.prev; delete c.undoReq; delete c.recaps; delete c.paused; return c; };
   // put the table back to a take-back snapshot; recaps of hands that the take-back reopens are dropped
@@ -566,7 +796,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
       case 'addBots':
         if (full) return { err: 'A game is already running.' };
         if (!mine.length && room.cfg.host !== uid) return { err: 'Take a seat first.' };
-        for (let i = 0; i < n; i++) if (!room.seats[i]) room.seats[i] = { uid: BOT.botUid(i), name: 'Bot ' + (i + 1), bot: true, level: req.level === 'hard' ? 'hard' : 'medium' };
+        for (let i = 0; i < n; i++) if (!room.seats[i]) room.seats[i] = { uid: BOT.botUid(i), name: 'Bot ' + (i + 1), bot: true, level: lvl(req.level) };
         return res(room, full);
       case 'removeBot': {
         if (full) return { err: 'A game is already running.' };
@@ -577,7 +807,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
       case 'botLevel': {
         if (full) return { err: 'A game is already running.' };
         const i = req.seat;
-        if (Number.isInteger(i) && room.seats[i] && BOT.isBot(room.seats[i].uid)) room.seats[i].level = req.level === 'hard' ? 'hard' : 'medium';
+        if (Number.isInteger(i) && room.seats[i] && BOT.isBot(room.seats[i].uid)) room.seats[i].level = lvl(req.level);
         return res(room, full);
       }
       case 'rename':
@@ -605,7 +835,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
         if (sv.some(s => !s)) return { err: 'Every seat needs a player.' };
         const g = GD.newGame(sv.map((s, i) => s.name || 'Player ' + (i + 1)), sv.map(s => s.uid), room.cfg.levels, room.cfg.decl, room.cfg.timer);
         g.host = sv.some(s => s.uid === room.cfg.host) ? room.cfg.host : sv[0].uid;
-        g.botLevels = sv.map(s => (BOT.isBot(s.uid) ? (s.level === 'hard' ? 'hard' : 'medium') : null));
+        g.botLevels = sv.map(s => (BOT.isBot(s.uid) ? lvl(s.level) : null));
         g.turnAt = now;
         return res(room, g);
       }
@@ -654,7 +884,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
         if (full.phase !== 'play' || full.turn !== seat || full.undoReq) return { err: 'stale' };
         const secs = typeof full.timer === 'number' ? full.timer : 20;
         if (!secs) return { err: 'The timer is off.' };
-        if (full.hand === 1 && !full.log?.length && !full.last) return { err: 'No timer on the first turn.' };
+        if (!full.log?.length && !full.last) return { err: 'No timer until the first play of the hand.' };
         if (now - (full.turnAt || 0) < secs * 1000 - 1500) return { err: 'stale' };
         const before = strip(full);
         const err = GD.timeout(full, seat);

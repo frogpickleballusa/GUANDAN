@@ -7,6 +7,8 @@
   const RANKS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
   const TIMERS = [0, 10, 15, 20, 30, 45, 60];
   const clone = x => JSON.parse(JSON.stringify(x));
+  const LEVELS = ['medium', 'hard', 'expert'];
+  const lvl = v => (LEVELS.includes(v) ? v : 'medium');
   const cleanName = v => String(v ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16);
   const strip = x => { const c = clone({ ...x, prev: null, recaps: null }); delete c.prev; delete c.undoReq; delete c.recaps; delete c.paused; return c; };
   // put the table back to a take-back snapshot; recaps of hands that the take-back reopens are dropped
@@ -81,7 +83,7 @@
       case 'addBots':
         if (full) return { err: 'A game is already running.' };
         if (!mine.length && room.cfg.host !== uid) return { err: 'Take a seat first.' };
-        for (let i = 0; i < n; i++) if (!room.seats[i]) room.seats[i] = { uid: BOT.botUid(i), name: 'Bot ' + (i + 1), bot: true, level: req.level === 'hard' ? 'hard' : 'medium' };
+        for (let i = 0; i < n; i++) if (!room.seats[i]) room.seats[i] = { uid: BOT.botUid(i), name: 'Bot ' + (i + 1), bot: true, level: lvl(req.level) };
         return res(room, full);
       case 'removeBot': {
         if (full) return { err: 'A game is already running.' };
@@ -92,7 +94,7 @@
       case 'botLevel': {
         if (full) return { err: 'A game is already running.' };
         const i = req.seat;
-        if (Number.isInteger(i) && room.seats[i] && BOT.isBot(room.seats[i].uid)) room.seats[i].level = req.level === 'hard' ? 'hard' : 'medium';
+        if (Number.isInteger(i) && room.seats[i] && BOT.isBot(room.seats[i].uid)) room.seats[i].level = lvl(req.level);
         return res(room, full);
       }
       case 'rename':
@@ -120,7 +122,7 @@
         if (sv.some(s => !s)) return { err: 'Every seat needs a player.' };
         const g = GD.newGame(sv.map((s, i) => s.name || 'Player ' + (i + 1)), sv.map(s => s.uid), room.cfg.levels, room.cfg.decl, room.cfg.timer);
         g.host = sv.some(s => s.uid === room.cfg.host) ? room.cfg.host : sv[0].uid;
-        g.botLevels = sv.map(s => (BOT.isBot(s.uid) ? (s.level === 'hard' ? 'hard' : 'medium') : null));
+        g.botLevels = sv.map(s => (BOT.isBot(s.uid) ? lvl(s.level) : null));
         g.turnAt = now;
         return res(room, g);
       }
@@ -169,7 +171,7 @@
         if (full.phase !== 'play' || full.turn !== seat || full.undoReq) return { err: 'stale' };
         const secs = typeof full.timer === 'number' ? full.timer : 20;
         if (!secs) return { err: 'The timer is off.' };
-        if (full.hand === 1 && !full.log?.length && !full.last) return { err: 'No timer on the first turn.' };
+        if (!full.log?.length && !full.last) return { err: 'No timer until the first play of the hand.' };
         if (now - (full.turnAt || 0) < secs * 1000 - 1500) return { err: 'stale' };
         const before = strip(full);
         const err = GD.timeout(full, seat);
