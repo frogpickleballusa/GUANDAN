@@ -157,6 +157,8 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
     for (let i = 0; i < S.n; i++) S.hands[i] = sortHand(hands[i], S.L);
     S.turn = lead;
     S.phase = S.tribute.some(x => typeof x === 'object' && (!x.gave || !x.back)) ? 'return' : 'play';
+    S.rec = null;
+    if (S.phase === 'play') startRecord(S);
     return S;
   }
 
@@ -166,6 +168,10 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
   }
 
   function finish(S) {
+    // what everyone still holding cards had left, revealed now that the hand is over
+    const left = {};
+    for (let k = 0; k < S.n; k++) if (S.hands[k].length) left[k] = S.hands[k].slice();
+    const lastPlay = S.last ? clone(S.last) : null;
     let i = S.out.length ? S.out[S.out.length - 1] : 0;
     while (active(S).length) { i = nextActive(S, i); S.out.push(i); S.hands[i] = []; }
     const sc = score(S.out), T = sc.T;
@@ -173,9 +179,13 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
     let won = false;
     if (S.decl === T && S.L === 14) { won = true; S.winner = T; }
     else S.levels[T] = Math.min(14, before + sc.up);
-    S.result = { out: S.out.slice(), ...sc, before, after: S.levels[T], won };
+    S.result = { out: S.out.slice(), ...sc, before, after: S.levels[T], won, left, lastPlay };
     S.phase = won ? 'over' : 'done';
     S.last = null; S.passed = [];
+    if (S.rec) {
+      S.recaps = [...(S.recaps || []), { ...S.rec, out: S.out.slice(), result: { T, up: sc.up, sum: sc.sum, before, after: S.levels[T], won }, left }];
+      S.rec = null;
+    }
   }
 
   function play(S, seat, ids) {
@@ -191,6 +201,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
     S.log = [...S.log.slice(-6), { seat, c, ids: S.last.ids }];
     S.autoPassed = [];
     if (!S.hands[seat].length) S.out.push(seat);
+    record(S, { s: seat, t: 'play', ids: S.last.ids, c: S.last.c });
     if (new Set(active(S).map(team)).size <= 1) { finish(S); return null; }
     S.turn = nextActive(S, seat);
     advance(S);
@@ -214,18 +225,18 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
       const t = S.turn, h = S.hands[t];
       if (!h.length || h.length >= 4 || S.last.ids.length <= h.length) return;
       S.autoPassed = [...(S.autoPassed || []), t];
-      doPass(S, t);
+      doPass(S, t, 'auto');
     }
   }
   function pass(S, seat) {
     if (S.phase !== 'play' || S.turn !== seat) return 'Not your turn.';
     if (!S.last) return 'You lead this trick, so you must play.';
     S.autoPassed = [];
-    doPass(S, seat);
+    doPass(S, seat, S._why || 'pass');
     advance(S);
     return null;
   }
-  function doPass(S, seat) {
+  function doPass(S, seat, why) {
     S.passed = [...S.passed, seat];
     const w = S.last.seat;
     if (active(S).filter(i => i !== w).every(i => S.passed.includes(i))) {
@@ -238,12 +249,14 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
     } else {
       S.turn = nextActive(S, seat);
     }
+    record(S, { s: seat, t: why || 'pass', clr: !S.last });
   }
 
-  // A tribute receiver must hand back a card of 10 or lower (any card if they hold none).
+  // A tribute receiver must hand back a card of 10 or lower, never a joker or a card of the level
+  // being played (e.g. no 3s when 3s are high). Any card is allowed if they hold none of those.
   function returnable(S, seat) {
     const h = S.hands[seat];
-    const low = h.filter(id => { const c = P(id); return c.s !== 'J' && !isWild(c, S.L) && c.r <= 10; });
+    const low = h.filter(id => { const c = P(id); return c.s !== 'J' && c.r !== S.L && c.r <= 10; });
     return low.length ? low : h;
   }
   function giveBack(S, seat, id) {
@@ -251,11 +264,11 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
     const x = S.tribute.find(t => typeof t === 'object' && t.to === seat && !t.back);
     if (!x) return 'You have already given your card back.';
     if (!x.gave) return 'Wait until your tribute card arrives.';
-    if (!returnable(S, seat).includes(id)) return 'Give back a card of 10 or lower (not a joker or wild).';
+    if (!returnable(S, seat).includes(id)) return 'Give back a card of 10 or lower (not a joker or a card of the level being played).';
     S.hands[seat] = S.hands[seat].filter(c => c !== id);
     S.hands[x.from] = sortHand([...S.hands[x.from], id], S.L);
     x.back = id;
-    if (!S.tribute.some(t => typeof t === 'object' && (!t.gave || !t.back))) S.phase = 'play';
+    if (!S.tribute.some(t => typeof t === 'object' && (!t.gave || !t.back))) { S.phase = 'play'; startRecord(S); }
     return null;
   }
   // A payer whose highest card comes in several suits chooses which one to pay.
@@ -273,17 +286,27 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
   // Timer ran out: pass if there is something to beat; if this seat was leading, hand the lead to the next player.
   function timeout(S, seat) {
     if (S.phase !== 'play' || S.turn !== seat) return 'Not your turn.';
-    if (S.last) return pass(S, seat);
+    if (S.last) { S._why = 'timeout'; const e = pass(S, seat); delete S._why; return e; }
     S.turn = nextActive(S, seat);
+    record(S, { s: seat, t: 'skip' });
     return null;
   }
+
+  // ---- hand recording, for the recap shown after each hand ----
+  // The record holds everyone's cards, so it stays private until the hand is over.
+  function startRecord(S) {
+    S.rec = { hand: S.hand, L: S.L, n: S.n, names: S.names.slice(), lead: S.turn, start: {}, moves: [], tribute: clone(S.tribute || []) };
+    for (let i = 0; i < S.n; i++) S.rec.start[i] = S.hands[i].slice();
+  }
+  function record(S, m) { if (S.rec) S.rec.moves.push(m); }
+  const clone = x => JSON.parse(JSON.stringify(x));
   function nextHand(S) {
     const T = S.result.T;
     S.decl = T; S.L = S.levels[T]; S.hand += 1;
     return deal(S, S.result);
   }
 
-  Object.assign(G, { pay, timeout, giveBack, returnable, canBeat, P, team, ov, isWild, analyze, beats, choose, sortHand, newGame, play, pass, nextHand, nextActive, deck, score });
+  Object.assign(G, { startRecord, pay, timeout, giveBack, returnable, canBeat, P, team, ov, isWild, analyze, beats, choose, sortHand, newGame, play, pass, nextHand, nextActive, deck, score });
 })(typeof window !== 'undefined' ? (window.GD = {}) : typeof module !== 'undefined' ? module.exports : (globalThis.GD = {}));
 
 
@@ -470,7 +493,14 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
   const TIMERS = [0, 10, 15, 20, 30, 45, 60];
   const clone = x => JSON.parse(JSON.stringify(x));
   const cleanName = v => String(v ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16);
-  const strip = x => { const c = clone(x); delete c.prev; delete c.undoReq; return c; };
+  const strip = x => { const c = clone({ ...x, prev: null, recaps: null }); delete c.prev; delete c.undoReq; delete c.recaps; delete c.paused; return c; };
+  // put the table back to a take-back snapshot; recaps of hands that the take-back reopens are dropped
+  const restore = (full, now) => {
+    const g = { ...full.prev, host: full.host, botLevels: full.botLevels };
+    g.recaps = (full.recaps || []).filter(r => r.hand < g.hand);
+    g.turnAt = now;
+    return g;
+  };
 
   // The person who creates a table is its host and sits in seat 1 straight away.
   function newRoom(code, uid, name) {
@@ -484,8 +514,9 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
     if (!full) return null;
     const p = clone(full);
     p.counts = Object.keys(full.hands).sort((a, b) => a - b).map(k => full.hands[k].length);
-    delete p.hands; delete p.prev;
+    delete p.hands; delete p.prev; delete p.rec; delete p.recaps; delete p._why;
     p.hasPrev = !!full.prev;
+    p.recapHands = (full.recaps || []).map(r => r.hand);
     p.tribute = (full.tribute || []).map(t => {
       if (typeof t !== 'object') return t;
       const { opts, ...rest } = t; return { ...rest, choosing: !!opts };
@@ -580,13 +611,32 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
       }
       case 'toLobby':
         if (!full || full.phase !== 'over') return { err: 'The game is not over yet.' };
-        if (!mine.length) return { err: 'Take a seat first.' };
+        if (uid !== (full.host || room.cfg.host)) return { err: 'Only the host can start a new game.' };
         return res(room, null);
     }
 
     if (!full) return { err: 'No game is running.' };
     const seat = req.seat;
     const commit = () => { full.turnAt = now; return res(room, full); };
+    const mySeat = full.uids.indexOf(uid);
+
+    // reading the recaps never changes the game; only finished hands are ever in them
+    if (a === 'getRecap') return { read: full.recaps || [] };
+    // anyone at the table can pause or resume; while paused, moves, bots and the timer all wait
+    if (a === 'pause') {
+      if (mySeat < 0) return { err: 'Only players can pause.' };
+      if (full.paused) return { err: 'stale' };
+      full.paused = { by: mySeat, at: now };
+      return res(room, full);
+    }
+    if (a === 'resume') {
+      if (mySeat < 0) return { err: 'Only players can resume.' };
+      if (!full.paused) return { err: 'stale' };
+      if (typeof full.turnAt === 'number') full.turnAt += now - full.paused.at;   // give back the paused time
+      delete full.paused;
+      return res(room, full);
+    }
+    if (full.paused) return { err: (a === 'botMove' || a === 'timeout') ? 'stale' : 'The game is paused. Tap Resume to keep playing.' };
 
     switch (a) {
       case 'play':
@@ -622,15 +672,14 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
       }
       case 'askUndo': {
         if (!full.prev || full.undoReq || !ownsSeat(full.prevSeat)) return { err: 'Nothing to take back.' };
-        if (full.host === uid) { const g = { ...full.prev, host: full.host }; g.turnAt = now; return res(room, g); }
+        if (full.host === uid) return res(room, restore(full, now));
         full.undoReq = { seat: full.prevSeat };
         return res(room, full);
       }
       case 'approveUndo': {
         if (full.host !== uid) return { err: 'Only the host can approve.' };
         if (!full.undoReq || !full.prev) return { err: 'Nothing to approve.' };
-        const g = { ...full.prev, host: full.host }; g.turnAt = now;
-        return res(room, g);
+        return res(room, restore(full, now));
       }
       case 'denyUndo':
         if (full.host !== uid) return { err: 'Only the host can deny.' };
@@ -641,12 +690,11 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
         if (!full.uids.includes(uid)) return { err: 'Only players can do that.' };
         if (req.ver !== room.ver || full.undoReq) return { err: 'stale' };
         if (!BOT.act(full)) return { err: 'stale' };
-        delete full.prev;
         return commit();
       }
       case 'nextHand':
         if (full.phase !== 'done' || full.undoReq) return { err: 'Not ready for the next hand.' };
-        if (!full.uids.includes(uid)) return { err: 'Only players can deal.' };
+        if (full.host !== uid) return { err: 'Only the host can deal the next hand.' };
         GD.nextHand(full); delete full.prev;
         return commit();
     }
@@ -707,6 +755,7 @@ Deno.serve(async req => {
       const full0 = priv?.full_state || null;
       const r = CORE.handle(body, uid, room, full0, Date.now());
       if (r.err) return reply({ error: r.err });
+      if (r.read) return reply({ ok: true, data: r.read });
 
       const before = CORE.privateHands(full0), after = CORE.privateHands(r.full);
       const clear = !r.full || (full0 && r.full.n !== full0.n) || (!full0 && !!r.full);

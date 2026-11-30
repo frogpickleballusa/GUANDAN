@@ -49,6 +49,7 @@ Deno.serve(async req => {
       const full0 = priv?.full_state || null;
       const r = CORE.handle(body, uid, room, full0, Date.now());
       if (r.err) return reply({ error: r.err });
+      if (r.read) return reply({ ok: true, data: r.read });
 
       const before = CORE.privateHands(full0), after = CORE.privateHands(r.full);
       const clear = !r.full || (full0 && r.full.n !== full0.n) || (!full0 && !!r.full);

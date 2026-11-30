@@ -8,7 +8,14 @@
   const TIMERS = [0, 10, 15, 20, 30, 45, 60];
   const clone = x => JSON.parse(JSON.stringify(x));
   const cleanName = v => String(v ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16);
-  const strip = x => { const c = clone(x); delete c.prev; delete c.undoReq; return c; };
+  const strip = x => { const c = clone({ ...x, prev: null, recaps: null }); delete c.prev; delete c.undoReq; delete c.recaps; delete c.paused; return c; };
+  // put the table back to a take-back snapshot; recaps of hands that the take-back reopens are dropped
+  const restore = (full, now) => {
+    const g = { ...full.prev, host: full.host, botLevels: full.botLevels };
+    g.recaps = (full.recaps || []).filter(r => r.hand < g.hand);
+    g.turnAt = now;
+    return g;
+  };
 
   // The person who creates a table is its host and sits in seat 1 straight away.
   function newRoom(code, uid, name) {
@@ -22,8 +29,9 @@
     if (!full) return null;
     const p = clone(full);
     p.counts = Object.keys(full.hands).sort((a, b) => a - b).map(k => full.hands[k].length);
-    delete p.hands; delete p.prev;
+    delete p.hands; delete p.prev; delete p.rec; delete p.recaps; delete p._why;
     p.hasPrev = !!full.prev;
+    p.recapHands = (full.recaps || []).map(r => r.hand);
     p.tribute = (full.tribute || []).map(t => {
       if (typeof t !== 'object') return t;
       const { opts, ...rest } = t; return { ...rest, choosing: !!opts };
@@ -118,13 +126,32 @@
       }
       case 'toLobby':
         if (!full || full.phase !== 'over') return { err: 'The game is not over yet.' };
-        if (!mine.length) return { err: 'Take a seat first.' };
+        if (uid !== (full.host || room.cfg.host)) return { err: 'Only the host can start a new game.' };
         return res(room, null);
     }
 
     if (!full) return { err: 'No game is running.' };
     const seat = req.seat;
     const commit = () => { full.turnAt = now; return res(room, full); };
+    const mySeat = full.uids.indexOf(uid);
+
+    // reading the recaps never changes the game; only finished hands are ever in them
+    if (a === 'getRecap') return { read: full.recaps || [] };
+    // anyone at the table can pause or resume; while paused, moves, bots and the timer all wait
+    if (a === 'pause') {
+      if (mySeat < 0) return { err: 'Only players can pause.' };
+      if (full.paused) return { err: 'stale' };
+      full.paused = { by: mySeat, at: now };
+      return res(room, full);
+    }
+    if (a === 'resume') {
+      if (mySeat < 0) return { err: 'Only players can resume.' };
+      if (!full.paused) return { err: 'stale' };
+      if (typeof full.turnAt === 'number') full.turnAt += now - full.paused.at;   // give back the paused time
+      delete full.paused;
+      return res(room, full);
+    }
+    if (full.paused) return { err: (a === 'botMove' || a === 'timeout') ? 'stale' : 'The game is paused. Tap Resume to keep playing.' };
 
     switch (a) {
       case 'play':
@@ -160,15 +187,14 @@
       }
       case 'askUndo': {
         if (!full.prev || full.undoReq || !ownsSeat(full.prevSeat)) return { err: 'Nothing to take back.' };
-        if (full.host === uid) { const g = { ...full.prev, host: full.host }; g.turnAt = now; return res(room, g); }
+        if (full.host === uid) return res(room, restore(full, now));
         full.undoReq = { seat: full.prevSeat };
         return res(room, full);
       }
       case 'approveUndo': {
         if (full.host !== uid) return { err: 'Only the host can approve.' };
         if (!full.undoReq || !full.prev) return { err: 'Nothing to approve.' };
-        const g = { ...full.prev, host: full.host }; g.turnAt = now;
-        return res(room, g);
+        return res(room, restore(full, now));
       }
       case 'denyUndo':
         if (full.host !== uid) return { err: 'Only the host can deny.' };
@@ -179,12 +205,11 @@
         if (!full.uids.includes(uid)) return { err: 'Only players can do that.' };
         if (req.ver !== room.ver || full.undoReq) return { err: 'stale' };
         if (!BOT.act(full)) return { err: 'stale' };
-        delete full.prev;
         return commit();
       }
       case 'nextHand':
         if (full.phase !== 'done' || full.undoReq) return { err: 'Not ready for the next hand.' };
-        if (!full.uids.includes(uid)) return { err: 'Only players can deal.' };
+        if (full.host !== uid) return { err: 'Only the host can deal the next hand.' };
         GD.nextHand(full); delete full.prev;
         return commit();
     }

@@ -75,6 +75,32 @@ input{min-height:44px;border-radius:12px;border:1.5px solid #ffffff33;background
 #playB.on,#passB.on{background:#3ccf9a;color:#062a1d;border-color:transparent}
 .hist{margin-top:10px}.hist .row{gap:8px;padding:8px 0;border-top:1px solid #ffffff18;align-items:center}.hist .mini{justify-content:flex-start}
 .botlv{min-height:34px;font-size:14px;padding:0 6px;margin-left:6px;border-radius:8px}
+.pausebar{position:sticky;top:6px;z-index:20;margin:8px 0;padding:10px 12px;border-radius:12px;background:#f0c14b;color:#2a1300;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.pausebar button{min-height:38px;background:#2a1300;color:#f0c14b}
+.leftrow{padding:6px 0;border-top:1px solid #ffffff18}.leftrow .leftcards{justify-content:flex-start;margin-top:6px;padding-left:16px}
+.bar .note{align-self:center}
+/* recap overlay */
+.recapLayer{position:fixed;inset:0;z-index:90;background:#0a0304ee;overflow:auto;padding:12px max(3vw,10px) 40px}
+.rc{max-width:760px;margin:0 auto;background:#140507;border:1.5px solid #f0c14b55;border-radius:16px;padding:14px}
+.rc-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding-right:44px;position:relative}
+.rc-head b{font-size:20px;color:var(--gold)}.rc-sub{font-size:13px;color:var(--mute)}
+.rc-x{position:absolute;right:0;top:-4px;min-height:40px;width:40px;padding:0;background:transparent;color:var(--ink);border:1.5px solid #ffffff33}
+.rc-tabs{display:flex;gap:6px;overflow-x:auto;margin:10px 0 4px;padding-bottom:4px}.rc-tab{flex:none;min-height:34px;font-size:13px;padding:0 10px;background:transparent;color:var(--ink);border:1.5px solid #ffffff33}
+.rc-tab.on{background:var(--gold);color:#2a1300;border-color:transparent}
+.rc-move{margin:10px 0 6px;font-size:16px;min-height:24px}
+.rc-table{min-height:84px;border-radius:12px;background:radial-gradient(70% 90% at 50% 30%,var(--lac),var(--lac2));display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px}
+.rc-tcards{display:flex;padding-left:20px}.rc-tcards .card{width:40px;height:56px;margin-left:-20px;font-size:13px;cursor:default}
+.rc-tlabel{font-size:13px;color:var(--ink);margin-top:4px}
+.rc-ctl{display:flex;gap:6px;margin-top:10px}.rc-btn{flex:1 1 0;min-height:44px;padding:0;background:transparent;color:var(--ink);border:1.5px solid #ffffff33}
+.rc-play{flex:2 1 0;background:var(--gold);color:#2a1300;border:0}
+.rc-slide{display:flex;gap:10px;align-items:center;margin:8px 0 4px;font-size:13px;color:var(--mute)}.rc-slide input{flex:1;accent-color:#f0c14b;min-height:30px}
+.rc-rows{margin-top:6px}.rc-row{padding:8px 6px;border-top:1px solid #ffffff14;border-radius:8px}
+.rc-row.acting{background:#f0c14b22}.rc-row.out{opacity:.65}
+.rc-who{display:flex;align-items:center;gap:6px;font-size:14px}.rc-n{margin-left:auto;font-size:12px;color:var(--mute)}
+.rc-dot{width:10px;height:10px;border-radius:50%}.rc-dot.t0{background:var(--t0)}.rc-dot.t1{background:var(--t1)}
+.rc-cards{display:flex;flex-wrap:wrap;padding:6px 0 0 14px;row-gap:4px}.rc-cards .card{width:28px;height:40px;margin-left:-14px;font-size:11px;padding:2px 0 0 3px;cursor:default;box-shadow:-1px 1px 2px #0005}
+.rc-cards .card .big{font-size:12px;right:2px;bottom:2px}.rc-cards .card.jk,.rc-tcards .card.jk{font-size:8px}
+.rc-empty{font-size:12px;color:var(--mute)}
 .tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.tools button{flex:1 1 80px;min-height:40px;font-size:15px}
 .card{position:relative;width:46px;height:66px;margin-left:-24px;border-radius:7px;background:var(--card);color:var(--cink);border:1px solid #0003;box-shadow:-2px 2px 4px #0005;font-weight:700;font-size:15px;line-height:1;padding:4px 0 0 4px;text-align:left;cursor:pointer;transition:transform .12s;user-select:none;-webkit-user-select:none}
 .card.r{color:var(--red)}
@@ -126,22 +152,24 @@ select{font:inherit;font-size:16px;min-height:44px;border-radius:12px;border:1.5
   <section id="table" hidden>
     <div class="row" style="justify-content:space-between">
       <div>Table <span class="code" id="tcode"></span></div>
-      <div class="row"><button class="ghost" id="copy">Copy invite link</button><button class="ghost" id="leaveT">Leave</button></div>
+      <div class="row"><button class="ghost" id="pauseB" hidden>⏸ Pause</button><button class="ghost" id="copy">Copy invite link</button><button class="ghost" id="leaveT">Leave</button></div>
     </div>
     <div class="panel" id="setup" hidden></div>
+    <div class="pausebar" id="pauseBar" hidden></div>
     <div class="felt" id="felt"></div>
     <div id="handWrap">
       <div class="turnban" id="turnBan">YOUR TURN</div>
       <div class="hand" id="hand"></div>
       <div class="hidenote" id="hideNote">Cards hidden. Swipe across them to show.</div>
       <div class="big2"><button id="playB">Play</button><button class="ghost" id="passB">Pass</button></div>
-      <div class="tools"><button class="ghost" id="clearB">Clear</button><button class="ghost" id="groupB">Group</button><button class="ghost" id="ungroupB">Ungroup</button><button class="ghost" id="sortB">Sort by suit</button><button class="ghost" id="histB">Last plays</button></div>
+      <div class="tools"><button class="ghost" id="clearB">Clear</button><button class="ghost" id="groupB">Group</button><button class="ghost" id="ungroupB">Ungroup</button><button class="ghost" id="sortB">Sort by suit</button><button class="ghost" id="histB">Last plays</button><button class="ghost" id="pastB" hidden>Past hands</button></div>
       <div class="panel hist" id="hist" hidden></div>
     </div>
     <div id="undo"></div>
     <div class="status" id="status"></div>
     <div id="result"></div>
   </section>
+  <div class="recapLayer" id="recapLayer" hidden></div>
 
   <details>
     <summary>Rules used here</summary>
@@ -151,14 +179,16 @@ select{font:inherit;font-size:16px;min-height:44px;border-radius:12px;border:1.5
       <li>Plays: single, pair, triple, full house (triple + pair), straight of 5, tube (3 straight pairs), plate (2 straight triples). A can be high or low in a run.</li>
       <li>Bombs beat everything above: 4 of a kind &lt; 5 of a kind &lt; straight flush &lt; 6 of a kind … &lt; all the jokers together (4, 6 or 8 of them).</li>
       <li>Your hand arrives sorted. Select cards and tap Group to keep them together (a bomb or straight you are saving); tapping a grouped card selects the whole group, and Ungroup breaks it up. Groups are only on your device.</li>
-      <li>Take-back: the player who just moved can ask to undo that one move. The table pauses until the host (whoever created the table) approves or denies it. The host's own take-backs need no approval.</li>
+      <li>Take-back: the player who just moved can ask to undo that move, even after bots have played since (their moves are undone too). The table waits until the host (whoever created the table) approves or denies it. The host's own take-backs need no approval.</li>
+      <li>Pause: anyone seated can pause the game with ⏸ Pause; timers and bots wait until someone presses Resume.</li>
+      <li>End of a hand: the last play and everyone's leftover cards stay on the table until the host deals the next hand. Recap replays any hand of the game with every hand face-up, for everyone.</li>
       <li>Pre-pass: tap Pass before your turn and you pass automatically the moment your turn comes (once). If the table has been cleared and you would lead, it cancels instead. When it isn't your turn, Play and Pass become Pre-play and Pre-pass. Pre-play: select cards and tap it; they are played the moment your turn comes if they beat the table, otherwise it cancels and leaves them selected. Other players' card counts show as 10+ until they are down to 10. Last plays shows the most recent plays of the hand, newest first.</li>
       <li>Turn timer: set in game setup (Off, or 10 to 60 seconds, default 20). It applies to every turn except the very first turn of the game. If time runs out you pass; if you were leading a new trick, the lead moves to the next player.</li>
       <li>Bots: the host (or anyone seated) can fill empty seats with bots before the deal, and set each one to Medium or Hard. Bots only see their own cards. Medium bots play their own hand well: lowest cards first, never beating a teammate, saving bombs for when an opponent is close to going out. Hard bots also play for the team: they lead a low single when a teammate is on their last card, avoid leading the shape an opponent could go out on, and block an opponent who is about to go out, bombing if needed.</li>
       <li>Auto-pass: if it's your turn, you have fewer than 4 cards, and the play on the table uses more cards than you hold, you pass automatically. Only the number of cards counts, never their values.</li>
       <li>When you go out and nobody beats your last play, your next teammate still holding cards leads.</li>
       <li>The hand ends once only one team still has cards. Add up each team's finishing places (1st = 1, 2nd = 2 …); the lower total wins the hand, and a tie goes to the team that went out first. Taking all the top places moves up 3; the rest scale down to +2 or +1. With 4 players this is the usual 1-2 = +3, 1-3 = +2, 1-4 = +1. With 6 players: total 6 = +3, 7–8 = +2, 9–10 = +1.</li>
-      <li>Tribute (done for you): on a +3 every loser pays; otherwise the losing team's last finisher pays (on a +2 with 6 or 8 players, the last two pay). Each payer's best non-wild card goes to a winner (the best card to the winner who finished highest). If that highest card comes in more than one suit, the payer picks which suit to give. Each winner then picks a card of 10 or lower to give back, and play starts once every card has been returned. No tribute if the payers hold every big joker. The best payer leads.</li>
+      <li>Tribute (done for you): on a +3 every loser pays; otherwise the losing team's last finisher pays (on a +2 with 6 or 8 players, the last two pay). Each payer's best non-wild card goes to a winner (the best card to the winner who finished highest). If that highest card comes in more than one suit, the payer picks which suit to give. Each winner then picks a card of 10 or lower to give back (never a joker or a card of the level being played), and play starts once every card has been returned. No tribute if the payers hold every big joker. The best payer leads.</li>
       <li>Win: take a hand while playing your own team's A level.</li>
     </ul>
     <p class="note">Each phone only ever receives its own cards, and the server checks every move.</p>
@@ -168,6 +198,7 @@ select{font:inherit;font-size:16px;min-height:44px;border-radius:12px;border:1.5
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
 <script src="engine.js"></script>
+<script src="recap.js"></script>
 <script>
 {
 const $ = s => document.querySelector(s);
@@ -260,8 +291,10 @@ function build() {
 // ---- play animation: how cards arrive in the middle depends on what was played
 let playKey = null, animUntil = 0, playedFrom = {};
 function animatePlay(me) {
-  if (!S || !S.last || S.phase !== 'play') { if (S) playKey = code + ':' + S.hand + ':' + (S.log?.length || 0); return; }
-  const key = code + ':' + S.hand + ':' + (S.log?.length || 0) + ':' + S.last.seat;
+  const ended = S && (S.phase === 'done' || S.phase === 'over');
+  const lp = !S ? null : S.phase === 'play' ? S.last : ended ? S.result?.lastPlay : null;
+  if (!lp) { if (S) playKey = code + ':' + S.hand + ':' + (S.log?.length || 0); return; }
+  const key = code + ':' + S.hand + ':' + (S.log?.length || 0) + ':' + lp.seat;
   const first = playKey === null;
   if (key === playKey) return;
   playKey = key;
@@ -269,7 +302,7 @@ function animatePlay(me) {
   const cards = [...document.querySelectorAll('#felt .mid .mini .card')];
   if (!cards.length) return;
   animUntil = Date.now() + 1400;
-  const seatEl = document.querySelectorAll('#felt .seat')[S.last.seat];
+  const seatEl = document.querySelectorAll('#felt .seat')[lp.seat];
   const from = seatEl || $('#hand');
   if (!from) return;
   const fr = from.getBoundingClientRect(), ox = fr.left + fr.width / 2, oy = fr.top + Math.min(fr.height / 2, 60);
@@ -277,7 +310,7 @@ function animatePlay(me) {
   const mineNow = cards.some(el => playedFrom[el.dataset.id]);
   const originOf = el => playedFrom[el.dataset.id] || [ox, oy];
   const o0 = mineNow ? 1 : .5;   // your own cards stay solid as they leave your hand
-  const t = S.last.c.t, k = cards.length, midI = (k - 1) / 2;
+  const t = lp.c.t, k = cards.length, midI = (k - 1) / 2;
   const isBomb = t === 'bomb' || t === 'sf' || t === 'kb';
   cards.forEach((el, i) => {
     const r = el.getBoundingClientRect(), [sx, sy] = originOf(el), dx = sx - (r.left + r.width / 2), dy = sy - (r.top + r.height / 2);
@@ -393,7 +426,7 @@ const isBotUid = u => typeof u === 'string' && u.startsWith('00000000-0000-4000-
 let botTimer = null;
 function scheduleBot() {
   clearTimeout(botTimer);
-  if (!S || !mySeats().length || S.undoReq) return;
+  if (!S || !mySeats().length || S.undoReq || S.paused) return;
   const due = (S.phase === 'play' && isBotUid(S.uids[S.turn])) ||
     (S.phase === 'return' && (S.tribute || []).some(t => typeof t === 'object' && ((!t.gave && isBotUid(S.uids[t.from])) || (t.gave && !t.back && isBotUid(S.uids[t.to])))));
   if (!due) return;
@@ -446,7 +479,7 @@ async function rename(v) {
   await call('rename', { name: v });
 }
 function autoPass() {
-  if (!S || busy || S.phase !== 'play' || S.undoReq) return;
+  if (!S || busy || S.phase !== 'play' || S.undoReq || S.paused) return;
   const t = S.turn;
   if (!mySeats().includes(t)) return;
   if (preplay.has(t)) {
@@ -464,7 +497,7 @@ function autoPass() {
 // ---- turn timer (the server double-checks the time before accepting a time-out)
 const secs = () => (S && typeof S.timer === 'number') ? S.timer : 20;
 let tKey = null, tStart = 0, forcing = false;
-const timerOff = () => !S || !secs() || S.phase !== 'play' || !!S.undoReq || (S.hand === 1 && !S.log?.length && !S.last);
+const timerOff = () => !S || !secs() || S.phase !== 'play' || !!S.undoReq || !!S.paused || (S.hand === 1 && !S.log?.length && !S.last);
 function updateCd() {
   const els = document.querySelectorAll('.cd');
   if (timerOff()) { els.forEach(e => { e.textContent = ''; }); return; }
@@ -507,6 +540,7 @@ async function act(kind) {
   if (!S || busy) return;
   const seat = ctrlSeat(), ids = [...sel];
   if (S.undoReq) return say('Paused while the host decides on a take-back.', true);
+  if (S.paused) return say('The game is paused. Tap Resume to keep playing.', true);
   // check locally first for an instant answer, show the move right away, then let the server confirm
   const cur = JSON.parse(JSON.stringify(S));
   const err = kind === 'play' ? GD.play(cur, seat, ids) : GD.pass(cur, seat);
@@ -546,6 +580,16 @@ function render() {
   $('#tcode').textContent = code;
   const me = ctrlSeat(), base = me >= 0 ? me : 0, L = S ? S.L : 2;
   const playing = S && S.phase === 'play';
+  const ended = !!S && (S.phase === 'done' || S.phase === 'over');
+  // pause (anyone at the table can pause or resume)
+  const pb = $('#pauseB');
+  pb.hidden = !(S && mySeats().length && S.phase !== 'over');
+  pb.textContent = S?.paused ? '▶ Resume' : '❚❚ Pause';
+  const bar = $('#pauseBar');
+  bar.hidden = !S?.paused;
+  if (S?.paused) bar.innerHTML = `<b>❚❚ Game paused</b> by ${esc(nameOf(S.paused.by))}. Timers and bots are waiting. <button id="resumeB">▶ Resume</button>`;
+  const past = $('#pastB');
+  if (past) past.hidden = !(S && S.recapHands?.length && !ended);
   // seats
   let html = '';
   const n = N();
@@ -579,9 +623,10 @@ function render() {
     if (k < n) mid += `<div><button class="ghost" id="fill" style="margin-top:8px;font-size:13px">Test alone</button></div>`;
   } else if (S.phase === 'return') {
     mid = `<div class="who">Tribute</div><div class="note" style="margin-top:6px">Hand ${S.hand} · level ${RK(L)}</div>`;
-  } else if (playing && S.last) {
-    const k = S.last.ids.length, room = Math.min(($('#felt').clientWidth || 360) * 0.6, 250), stp = k > 1 ? Math.max(18, Math.min(46, Math.floor((room - 72) / (k - 1)))) : 72;
-    mid = `<div class="mini" style="--step:${stp}px;padding-left:${72 - stp}px">${S.last.ids.map(id => cardHTML(id, L)).join('')}</div><div class="who">${esc(nameOf(S.last.seat))}: ${comboText(S.last.c)}</div>`;
+  } else if ((playing && S.last) || (ended && S.result?.lastPlay)) {
+    const lp = playing ? S.last : S.result.lastPlay;
+    const k = lp.ids.length, room = Math.min(($('#felt').clientWidth || 360) * 0.6, 250), stp = k > 1 ? Math.max(18, Math.min(46, Math.floor((room - 72) / (k - 1)))) : 72;
+    mid = `<div class="mini" style="--step:${stp}px;padding-left:${72 - stp}px">${lp.ids.map(id => cardHTML(id, L)).join('')}</div><div class="who">${esc(nameOf(lp.seat))}: ${comboText(lp.c)}</div>${ended ? '<div class="note" style="margin-top:4px">final play · hand over</div>' : ''}`;
   } else if (playing) {
     mid = `<div class="who">${esc(nameOf(S.turn))} leads</div><div class="note">Hand ${S.hand} · level ${RK(L)}</div>`;
   }
@@ -685,9 +730,33 @@ function render() {
     res.innerHTML = `<div class="panel"><h2>${S.phase === 'over' ? `Team ${TN[r.T]} wins the game!` : `Hand ${S.hand} result`}</h2>
       <ol>${r.out.map(i => `<li>${teamDot(i)}${esc(nameOf(i))}</li>`).join('')}</ol>
       <p>${S.phase === 'over' ? `They won the hand at their own level A (place total ${r.sum}).` : `Team ${TN[r.T]} wins the hand (place total ${r.sum}) and moves up ${r.up}: ${RK(r.before)} → ${RK(r.after)}. Next hand is played at ${RK(r.after)}.`}</p>
-      ${mySeats().length ? (S.phase === 'over' ? '<button id="newG">Back to setup for a new game</button>' : '<button id="nextH">Deal next hand</button>') : ''}</div>`;
+      ${leftHTML(r, L)}
+      <div class="bar">${isHost() ? (S.phase === 'over' ? '<button id="newG">Back to setup for a new game</button>' : '<button id="nextH">Deal next hand</button>') : `<p class="note" style="margin:0">Waiting for ${esc(hostName())} (host) to ${S.phase === 'over' ? 'start a new game' : 'deal the next hand'}.</p>`}
+      <button class="ghost" id="recapB">🔍 Recap</button></div></div>`;
   } else res.innerHTML = '';
 }
+// cards still in hand when the hand ended, face up for everyone
+function leftHTML(r, L) {
+  const left = r.left || {};
+  const seatsLeft = Object.keys(left).map(Number).filter(i => left[i]?.length);
+  if (!seatsLeft.length) return '';
+  return `<h2 style="font-size:18px;margin-top:6px">Cards left</h2>` + seatsLeft.map(i => `<div class="leftrow">${teamDot(i)}<b>${esc(nameOf(i))}</b> <span class="note">${left[i].length} card${left[i].length > 1 ? 's' : ''}</span><div class="mini leftcards">${left[i].map(id => cardHTML(id, L)).join('')}</div></div>`).join('');
+}
+const hostName = () => { const i = S ? S.uids.indexOf(S.host) : -1; return i >= 0 ? nameOf(i) : 'the host'; };
+
+// ---- recap: replay any finished hand of this game with every hand face up ----
+async function openRecap(hand) {
+  const layer = $('#recapLayer');
+  layer.hidden = false;
+  layer.innerHTML = '<div class="rc"><p>Loading the recap…</p></div>';
+  const r = await call('getRecap');
+  if (!r || !Array.isArray(r.data)) { layer.hidden = true; return; }
+  GDRecap.mount(layer, r.data, {
+    card: (id, L) => cardHTML(id, L), me: ctrlSeat(), team: GD.team, teamName: t => 'Team ' + TN[t], hand,
+    onClose: () => { layer.hidden = true; },
+  });
+}
+
 function renderSetup() {
   const el = $('#setup');
   el.hidden = !!S;
@@ -785,6 +854,10 @@ document.addEventListener('click', e => {
     case 'histB': showHist = !showHist; render(); break;
     case 'sortB': bySuit = !bySuit; ls.set('gd6suit', bySuit ? '1' : ''); render(); break;
     case 'nextH': nextHand(); break;
+    case 'recapB': openRecap(S?.hand); break;
+    case 'pastB': openRecap(); break;
+    case 'pauseB': call(S?.paused ? 'resume' : 'pause'); break;
+    case 'resumeB': call('resume'); break;
     case 'newG': toLobby(); break;
   }
 });
