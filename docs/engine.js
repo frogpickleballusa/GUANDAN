@@ -8,9 +8,48 @@
   const isWild = (c, L) => c.s === 'H' && c.r === L;
   const seq0 = n => Array.from({ length: n }, (_, i) => i);
 
+  // Shuffle with the system's secure random numbers when available.
+  const rnd = n => {
+    const c = globalThis.crypto;
+    if (c && c.getRandomValues) { const u = new Uint32Array(1); c.getRandomValues(u); return Math.floor((u[0] / 4294967296) * n); }
+    return Math.floor(Math.random() * n);
+  };
   function shuffle(a) {
-    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; }
     return a;
+  }
+  // Rough power of a dealt team: bombs (4+ of a rank), wild hearts and jokers.
+  function teamPower(hands, n, L) {
+    const pw = [0, 0];
+    for (let i = 0; i < n; i++) {
+      const cnt = {};
+      for (const id of hands[i]) {
+        const c = P(id);
+        if (c.s === 'J') { pw[team(i)] += c.r === 17 ? 0.6 : 0.3; continue; }
+        if (isWild(c, L)) { pw[team(i)] += 0.6; continue; }
+        cnt[c.r] = (cnt[c.r] || 0) + 1;
+      }
+      for (const k in cnt) if (cnt[k] >= 4) pw[team(i)] += 1 + (cnt[k] - 4) * 0.4;
+    }
+    let jk = [0, 0];
+    for (let i = 0; i < n; i++) jk[team(i)] += hands[i].filter(id => id[1] === 'J').length;
+    if (jk[0] === n) pw[0] += 2; if (jk[1] === n) pw[1] += 2;   // a whole set of jokers is a joker bomb
+    return pw;
+  }
+  // Balanced deal: shuffle up to 150 times and keep the first deal whose teams are close in power
+  // (or the closest one seen). The cards are still randomly shuffled; only lopsided deals are thrown out.
+  function dealCards(n, L, balanced) {
+    let best = null;
+    for (let t = 0; t < (balanced ? 150 : 1); t++) {
+      const cards = shuffle(deck(n / 2));
+      const hands = {};
+      for (let i = 0; i < n; i++) hands[i] = cards.slice(i * 27, i * 27 + 27);
+      if (!balanced) return hands;
+      const pw = teamPower(hands, n, L), gap = Math.abs(pw[0] - pw[1]);
+      if (!best || gap < best.gap) best = { hands, gap };
+      if (gap <= 0.5) break;
+    }
+    return best.hands;
   }
   function deck(decks) {
     const out = [];
@@ -112,9 +151,7 @@
   }
 
   function deal(S, prev) {
-    const cards = shuffle(deck(S.n / 2));
-    const hands = {};
-    for (let i = 0; i < S.n; i++) hands[i] = cards.slice(i * 27, i * 27 + 27);
+    const hands = dealCards(S.n, S.L, S.deal !== 'random');
     S.hands = hands;
     S.last = null; S.passed = []; S.out = []; S.result = null;
     S.tribute = []; S.log = [];
@@ -159,9 +196,9 @@
     return S;
   }
 
-  function newGame(names, uids, levels, decl, timer) {
+  function newGame(names, uids, levels, decl, timer, dealMode) {
     const lv = [levels?.[0] || 2, levels?.[1] || 2], dc = decl === 1 ? 1 : 0;
-    return deal({ n: names.length, names, uids, levels: lv, L: lv[dc], decl: dc, hand: 1, log: [], winner: null, timer: timer ?? 20 }, null);
+    return deal({ n: names.length, names, uids, levels: lv, L: lv[dc], decl: dc, hand: 1, log: [], winner: null, timer: timer ?? 20, deal: dealMode === 'random' ? 'random' : 'balanced' }, null);
   }
 
   function finish(S) {
@@ -303,5 +340,5 @@
     return deal(S, S.result);
   }
 
-  Object.assign(G, { startRecord, pay, timeout, giveBack, returnable, canBeat, P, team, ov, isWild, analyze, beats, choose, sortHand, newGame, play, pass, nextHand, nextActive, deck, score });
+  Object.assign(G, { teamPower, dealCards, startRecord, pay, timeout, giveBack, returnable, canBeat, P, team, ov, isWild, analyze, beats, choose, sortHand, newGame, play, pass, nextHand, nextActive, deck, score });
 })(typeof window !== 'undefined' ? (window.GD = {}) : typeof module !== 'undefined' ? module.exports : (globalThis.GD = {}));

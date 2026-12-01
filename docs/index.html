@@ -183,6 +183,7 @@ select{font:inherit;font-size:16px;min-height:44px;border-radius:12px;border:1.5
       <li>Pause: anyone seated can pause the game with ⏸ Pause; timers and bots wait until someone presses Resume.</li>
       <li>End of a hand: the last play and everyone's leftover cards stay on the table until the host deals the next hand. Recap replays any hand of the game with every hand face-up, for everyone.</li>
       <li>Pre-pass: tap Pass before your turn and you pass automatically the moment your turn comes (once). If the table has been cleared and you would lead, it cancels instead. When it isn't your turn, Play and Pass become Pre-play and Pre-pass. Pre-play: select cards and tap it; they are played the moment your turn comes if they beat the table, otherwise it cancels and leaves them selected. Other players' card counts show as 10+ until they are down to 10. Last plays shows the most recent plays of the hand, newest first.</li>
+      <li>Deal: set in game setup. <b>Balanced</b> (the default) shuffles normally but throws out lopsided deals, so both teams start with a similar number of bombs, wild hearts and jokers. <b>Fully random</b> deals exactly as it comes.</li>
       <li>Turn timer: set in game setup (Off, or 10 to 60 seconds, default 20). It starts after the first play of each hand; the opening lead of every hand is untimed. If time runs out you pass; if you were leading a new trick, the lead moves to the next player.</li>
       <li>Bots: the host (or anyone seated) can fill empty seats with bots before the deal, and set each one to Medium, Hard or Expert. Bots only see their own cards. Medium bots play their own hand well: lowest cards first, never beating a teammate, saving bombs for when an opponent is close to going out. Hard bots also play for the team: they lead a low single when a teammate is on their last card, avoid leading the shape an opponent could go out on, and block an opponent who is about to go out, bombing if needed. Expert bots plan the whole hand: they split it into the fewest, strongest combinations (using wild hearts to build bombs or fill runs), shed weak cards early, keep bombs and big jokers for control, play their strongest answer to block an opponent who is nearly out, and follow experts' endgame habits based on how many cards opponents have left.</li>
       <li>Auto-pass: if it's your turn, you have fewer than 4 cards, and the play on the table uses more cards than you hold, you pass automatically. Only the number of cards counts, never their values.</li>
@@ -221,7 +222,7 @@ const NAMES = {'1':'Single','2':'Pair','3':'Triple',fh:'Full house',st:'Straight
 const ls = { get(k){ try { return localStorage.getItem(k); } catch(e) { return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e) {} } };
 
 const E8 = () => Array(8).fill(null);
-let uid = null, code = null, seats = E8(), S = null, cfg = { n: 4, levels: [2, 2], decl: 0, timer: 20 };
+let uid = null, code = null, seats = E8(), S = null, cfg = { n: 4, levels: [2, 2], decl: 0, timer: 20, deal: 'balanced' };
 let handDown = false, swallowTap = 0, dealing = false, dealt = new Set(), dealtKey = null;
 let preplay = new Map(), pre = new Set(), showHist = false, wasMine = false;
 let pn = {}, bySuit = ls.get('gd6suit') === '1';
@@ -311,6 +312,7 @@ function animatePlay(me) {
   const cards = [...document.querySelectorAll('#felt .mid .mini .card')];
   if (!cards.length) return;
   animUntil = Date.now() + 1400;
+  setTimeout(() => { try { render(); } catch (e) {} }, 1450);   // redraw once the animation is over, in case anything changed meanwhile
   const seatEl = document.querySelectorAll('#felt .seat')[lp.seat];
   const from = seatEl || $('#hand');
   if (!from) return;
@@ -465,7 +467,7 @@ async function refresh() {
   } catch (e) {}
 }
 function route() {
-  unsubs.forEach(u => u()); unsubs = []; S = null; pub = null; myHands = {}; rowVer = -1; seats = E8(); cfg = { n: 4, levels: [2, 2], decl: 0, timer: 20 }; sel.clear(); msg = '';
+  unsubs.forEach(u => u()); unsubs = []; S = null; pub = null; myHands = {}; rowVer = -1; seats = E8(); cfg = { n: 4, levels: [2, 2], decl: 0, timer: 20, deal: 'balanced' }; sel.clear(); msg = '';
   const m = location.hash.match(/^#t-([A-Z0-9]{4})$/);
   code = m ? m[1] : null;
   if (code && sb) {
@@ -663,12 +665,16 @@ function render() {
   }
   $('#felt').className = 'felt' + (n === 8 ? ' n8' : '');
   const feltEl = $('#felt');
-  if (Date.now() < animUntil && feltEl.querySelector('.mid')) {
-    // a play animation is running: refresh the seats but keep the animating cards and flash in place
+  // what the middle shows; a new play always replaces it, even in the middle of an animation
+  const midLp = S ? (S.phase === 'play' ? S.last : S.result?.lastPlay) : null;
+  const midKey = S ? [S.phase, S.hand, S.log?.length || 0, midLp ? 'p' + midLp.seat + ':' + midLp.ids.join(',') : 't' + S.turn].join(':') : '';
+  if (Date.now() < animUntil && feltEl.querySelector('.mid')?.dataset.k === midKey) {
+    // the same play is still animating: refresh the seats but keep the animating cards and flash in place
     const keep = [...feltEl.querySelectorAll('.mid, .flash')];
     feltEl.innerHTML = html; keep.forEach(n => feltEl.appendChild(n));
   } else {
-    feltEl.innerHTML = html + `<div class="mid">${mid}</div>`;
+    if (Date.now() < animUntil) animUntil = 0;   // a newer play arrived: drop the old animation
+    feltEl.innerHTML = html + `<div class="mid" data-k="${esc(midKey)}">${mid}</div>`;
   }
   try { animatePlay(me); } catch (e) { console.warn('animation', e); }   // a broken animation must never stop the page
   // hand
@@ -803,6 +809,7 @@ function renderSetup() {
       <label><span><span class="dot" style="background:var(--t1)"></span>Amber starts on</span><select id="cfL1" data-cfg="1" ${dis}>${opt(RANKS, cfg.levels[1], RK)}</select></label>
       <label>First hand uses<select id="cfD" data-cfg="1" ${dis}>${opt([0, 1], cfg.decl, v => `${TN[v]}'s level`)}</select></label>
       <label>Turn timer<select id="cfT" data-cfg="1" ${dis}>${opt(TIMERS, cfg.timer ?? 20, v => v ? v + ' seconds' : 'Off')}</select></label>
+      <label>Deal<select id="cfDeal" data-cfg="1" ${dis}>${opt(['balanced', 'random'], cfg.deal === 'random' ? 'random' : 'balanced', v => v === 'random' ? 'Fully random' : 'Balanced (teams get similar bombs)')}</select></label>
     </div>
     <h2 style="font-size:18px">At the table · ${seats.slice(0, cfg.n).filter(Boolean).length} of ${cfg.n}</h2>
     <ol style="margin-top:4px">${seats.slice(0, cfg.n).map((st, i) => `<li>${teamDot(i)}${st ? `<b>${esc(seatName(i))}</b>${st.uid === uid ? ' (you)' : isBotUid(st.uid) ? (ed ? ` <select class="botlv" data-botlv="${i}" aria-label="Bot level"><option value="medium" ${!['hard', 'expert'].includes(st.level) ? 'selected' : ''}>Medium bot</option><option value="hard" ${st.level === 'hard' ? 'selected' : ''}>Hard bot</option><option value="expert" ${st.level === 'expert' ? 'selected' : ''}>Expert bot</option></select>` : ` (${st.level === 'hard' || st.level === 'expert' ? st.level : 'medium'} bot)`) : ''}` : '<span class="note">open seat</span>'} <span class="note">· ${TN[GD.team(i)]}</span></li>`).join('')}</ol>
@@ -899,7 +906,7 @@ document.addEventListener('change', e => {
   if (t.dataset.botlv) return call('botLevel', { seat: +t.dataset.botlv, level: t.value });
   if (t.id === 'nm2') return rename(t.value.trim());
   if (!t.dataset.cfg) return;
-  const c = { n: +$('#cfN').value, levels: [+$('#cfL0').value, +$('#cfL1').value], decl: +$('#cfD').value, timer: +$('#cfT').value };
+  const c = { n: +$('#cfN').value, levels: [+$('#cfL0').value, +$('#cfL1').value], decl: +$('#cfD').value, timer: +$('#cfT').value, deal: $('#cfDeal').value };
   cfg = c; render(); saveCfg(c);
 });
 window.addEventListener('hashchange', route);

@@ -23,7 +23,7 @@
   function newRoom(code, uid, name) {
     const seats = Array(8).fill(null);
     seats[0] = { uid, name: cleanName(name) };
-    return { code, cfg: { n: 4, levels: [2, 2], decl: 0, host: uid, timer: 20 }, seats, pub: null };
+    return { code, cfg: { n: 4, levels: [2, 2], decl: 0, host: uid, timer: 20, deal: 'balanced' }, seats, pub: null };
   }
 
   // Public view of the game: everything except hands, the undo snapshot and tribute options.
@@ -111,6 +111,7 @@
           decl: c.decl === 1 ? 1 : 0,
           host: room.cfg.host || uid,
           timer: TIMERS.includes(c.timer) ? c.timer : room.cfg.timer,
+          deal: c.deal === 'random' ? 'random' : 'balanced',
         };
         for (let i = nn; i < 8; i++) room.seats[i] = null;
         return res(room, full);
@@ -120,7 +121,7 @@
         if (!mine.length) return { err: 'Take a seat first.' };
         const sv = room.seats.slice(0, n);
         if (sv.some(s => !s)) return { err: 'Every seat needs a player.' };
-        const g = GD.newGame(sv.map((s, i) => s.name || 'Player ' + (i + 1)), sv.map(s => s.uid), room.cfg.levels, room.cfg.decl, room.cfg.timer);
+        const g = GD.newGame(sv.map((s, i) => s.name || 'Player ' + (i + 1)), sv.map(s => s.uid), room.cfg.levels, room.cfg.decl, room.cfg.timer, room.cfg.deal);
         g.host = sv.some(s => s.uid === room.cfg.host) ? room.cfg.host : sv[0].uid;
         g.botLevels = sv.map(s => (BOT.isBot(s.uid) ? lvl(s.level) : null));
         g.turnAt = now;
