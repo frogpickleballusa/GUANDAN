@@ -2,6 +2,15 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Guandan Table</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#5a0e16">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Guandan">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=Cormorant+Garamond:wght@700&family=Outfit:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -18,6 +27,8 @@ body{margin:0;background:radial-gradient(120% 80% at 50% 0,#3a1015,var(--bg));co
 .wrap{max-width:760px;margin:0 auto;padding:14px max(3vw,12px) 40px}
 h1{font:700 54px/1 'Cormorant Garamond',Georgia,serif;margin:0;color:var(--gold);letter-spacing:.5px;text-shadow:0 3px 0 #3a0a0e;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
 h1 .zh{font:400 62px/1 'Ma Shan Zheng',serif;letter-spacing:0}
+h1 .logo{align-self:center;width:58px;height:58px;border-radius:14px;box-shadow:0 4px 12px #0007;flex:none}
+.getapp{display:flex;align-items:center;gap:14px}.getapp img{border-radius:14px;flex:none}.getapp h2{margin:0 0 2px}.getapp button{margin-left:auto;flex:none}
 h1 small{font:600 17px Outfit,sans-serif;color:var(--ink);margin-left:8px}
 button,input{font:inherit;font-size:16px}
 button{min-height:44px;border-radius:12px;border:0;padding:0 16px;font-weight:600;cursor:pointer;background:var(--gold);color:#2a1300}
@@ -130,7 +141,7 @@ select{font:inherit;font-size:16px;min-height:44px;border-radius:12px;border:1.5
 @media(max-width:600px){h1{font-size:46px}h1 .zh{font-size:54px}.card{width:40px;height:58px;margin-left:-20px;font-size:14px}.hand{padding-left:20px}}
 </style></head><body>
 <div class="wrap">
-  <div class="hdr"><h1><span class="zh">掼蛋</span> <span class="en">Guandan</span><small id="sub" hidden></small></h1><div class="lv" id="levels"></div></div>
+  <div class="hdr"><h1><img class="logo" src="icon.svg" alt="" width="58" height="58"><span class="zh">掼蛋</span> <span class="en">Guandan</span><small id="sub" hidden></small></h1><div class="lv" id="levels"></div></div>
   <div id="banner" class="status" hidden></div>
 
   <section id="lobby" class="lobby" hidden>
@@ -146,6 +157,11 @@ select{font:inherit;font-size:16px;min-height:44px;border-radius:12px;border:1.5
     <div class="panel">
       <h2>Join a table</h2>
       <div class="row"><input id="jc" maxlength="4" placeholder="Code" style="flex:1 1 120px;text-transform:uppercase"><button id="join">Join</button></div>
+    </div>
+    <div class="panel getapp" id="getApp" hidden>
+      <img src="icon-192.png" alt="" width="64" height="64">
+      <div><h2>Get the app</h2><p class="note" id="getAppNote">Add Guandan to your home screen: it opens full screen like an app.</p></div>
+      <button id="installB" hidden>Install</button>
     </div>
   </section>
 
@@ -946,5 +962,27 @@ let bootErr = '';
 })();
 render();
 }
+
+// ---- install as an app ----
+(function () {
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (standalone) return;   // already running as the app
+  const q = id => document.getElementById(id), box = q('getApp'), btn = q('installB'), note = q('getAppNote');
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let prompt = null;
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; box.hidden = false; btn.hidden = false; });
+  window.addEventListener('appinstalled', () => { box.hidden = true; });
+  if (ios) {
+    box.hidden = false;
+    note.innerHTML = 'On iPhone or iPad: tap the <b>Share</b> button <span aria-hidden="true">⬆︎</span> in Safari, then <b>Add to Home Screen</b>.';
+  }
+  btn.onclick = async () => {
+    if (!prompt) return;
+    prompt.prompt();
+    try { await prompt.userChoice; } catch (e) {}
+    prompt = null; btn.hidden = true;
+  };
+})();
 </script>
 </body></html>
