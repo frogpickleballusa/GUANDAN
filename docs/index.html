@@ -168,7 +168,7 @@ select{font:inherit;font-size:16px;min-height:44px;border-radius:12px;border:1.5
   <section id="table" hidden>
     <div class="row" style="justify-content:space-between">
       <div>Table <span class="code" id="tcode"></span></div>
-      <div class="row"><button class="ghost" id="dealB" hidden title="How the next hand is dealt (host only)"></button><button class="ghost" id="tribB" hidden title="Tribute between hands (host only)"></button><button class="ghost" id="pauseB" hidden>⏸ Pause</button><button class="ghost" id="copy">Copy invite link</button><button class="ghost" id="leaveT">Leave</button></div>
+      <div class="row"><button class="ghost" id="dealB" hidden title="How the next hand is dealt (host only)"></button><button class="ghost" id="tribB" hidden title="Tribute between hands (host only)"></button><button class="ghost" id="pauseB" hidden>⏸ Pause</button><button class="ghost" id="subB" hidden></button><button class="ghost" id="copy">Copy invite link</button><button class="ghost" id="leaveT">Leave</button></div>
     </div>
     <div class="panel" id="setup" hidden></div>
     <div class="pausebar" id="pauseBar" hidden></div>
@@ -201,7 +201,7 @@ select{font:inherit;font-size:16px;min-height:44px;border-radius:12px;border:1.5
       <li>Pre-pass: tap Pass before your turn and you pass automatically the moment your turn comes (once). If the table has been cleared and you would lead, it cancels instead. When it isn't your turn, Play and Pass become Pre-play and Pre-pass. Pre-play: select cards and tap it; they are played the moment your turn comes if they beat the table, otherwise it cancels and leaves them selected. Other players' card counts show as 10+ until they are down to 10. Last plays shows the most recent plays of the hand, newest first.</li>
       <li>Deal: set in game setup. <b>Balanced</b> (the default) shuffles normally but throws out lopsided deals, so both teams start with a similar number of bombs, wild hearts and jokers. <b>Fully random</b> deals exactly as it comes. The host can switch it during a game with the <b>Deal</b> button at the top of the table; the change applies from the next hand.</li>
       <li>Turn timer: set in game setup (Off, or 10 to 60 seconds, default 20). It starts after the first play of each hand; the opening lead of every hand is untimed. If time runs out you pass; if you were leading a new trick, the lead moves to the next player.</li>
-      <li>Bots: the host (or anyone seated) can fill empty seats with bots before the deal, and set each one to Medium, Hard or Expert. Bots only see their own cards. Medium bots play their own hand well: lowest cards first, never beating a teammate, saving bombs for when an opponent is close to going out. Hard bots also play for the team: they lead a low single when a teammate is on their last card, avoid leading the shape an opponent could go out on, and block an opponent who is about to go out, bombing if needed. Expert bots plan the whole hand: they split it into the fewest, strongest combinations (using wild hearts to build bombs or fill runs), shed weak cards early, keep bombs and big jokers for control, play their strongest answer to block an opponent who is nearly out, and follow experts' endgame habits based on how many cards opponents have left.</li>
+      <li>Bots: the host (or anyone seated) can fill empty seats with bots before the deal, and set each one to Medium, Hard or Expert. Bots only see their own cards. Medium bots play their own hand well: lowest cards first, never beating a teammate, saving bombs for when an opponent is close to going out. Hard bots also play for the team: they lead a low single when a teammate is on their last card, avoid leading the shape an opponent could go out on, and block an opponent who is about to go out, bombing if needed. Expert bots plan the whole hand: they split it into the fewest, strongest combinations (using wild hearts to build bombs or fill runs), shed weak cards early, keep bombs and big jokers for control, play their strongest answer to block an opponent who is nearly out, and follow experts' endgame habits based on how many cards opponents have left. If you have to leave mid-game, tap 🤖 Sub me out: an expert bot plays your seat (your teammates keep going) until you tap ↩ Take my seat back. If the host subs out, the next player at the table runs the game until the host returns.</li>
       <li>Auto-pass: if it's your turn, you have fewer than 4 cards, and the play on the table uses more cards than you hold, you pass automatically. Only the number of cards counts, never their values.</li>
       <li>When you go out and nobody beats your last play, your next teammate still holding cards leads.</li>
       <li>The hand ends once only one team still has cards. Add up each team's finishing places (1st = 1, 2nd = 2 …); the lower total wins the hand, and a tie goes to the team that went out first. Taking all the top places moves up 3; the rest scale down to +2 or +1. With 4 players this is the usual 1-2 = +3, 1-3 = +2, 1-4 = +1. With 6 players: total 6 = +3, 7–8 = +2, 9–10 = +1.</li>
@@ -258,6 +258,8 @@ const nameOf = i => (S ? S.names[i] : seatName(i)) || 'Seat ' + (i + 1);
 const N = () => S ? S.n : cfg.n;
 const owners = () => S ? S.uids : seats.slice(0, N()).map(s => s?.uid || null);
 const mySeats = () => owners().map((u, i) => u === uid ? i : -1).filter(i => i >= 0);
+// seats I handed to a bot and can take back
+const myAway = () => S && S.away ? Object.keys(S.away).filter(k => S.away[k] === uid).map(Number) : [];
 const TIMERS = [0, 10, 15, 20, 30, 45, 60];
 const pendRet = seat => !!S && S.phase === 'return' && S.tribute.some(x => typeof x === 'object' && x.to === seat && x.gave && !x.back);
 const payOf = seat => S && S.phase === 'return' ? S.tribute.find(x => typeof x === 'object' && x.from === seat && !x.gave) : null;
@@ -454,7 +456,7 @@ const isBotUid = u => typeof u === 'string' && u.startsWith('00000000-0000-4000-
 let botTimer = null;
 function scheduleBot() {
   clearTimeout(botTimer);
-  if (!S || !mySeats().length || S.undoReq || S.paused) return;
+  if (!S || (!mySeats().length && !myAway().length) || S.undoReq || S.paused) return;
   const due = (S.phase === 'play' && isBotUid(S.uids[S.turn])) ||
     (S.phase === 'return' && (S.tribute || []).some(t => typeof t === 'object' && ((!t.gave && isBotUid(S.uids[t.from])) || (t.gave && !t.back && isBotUid(S.uids[t.to])))));
   if (!due) return;
@@ -641,6 +643,10 @@ function render() {
   tb.hidden = db.hidden;
   if (S) tb.textContent = 'Tribute: ' + (S.trib === 'off' ? 'Off' : 'On');
   pb.textContent = S?.paused ? '▶ Resume' : '❚❚ Pause';
+  // sub out: hand my seat to an expert bot (or take it back)
+  const sbB = $('#subB');
+  sbB.hidden = !(S && S.phase !== 'over' && (mySeats().length || myAway().length));
+  if (S) sbB.textContent = myAway().length && !mySeats().length ? '↩ Take my seat back' : '🤖 Sub me out';
   const bar = $('#pauseBar');
   bar.hidden = !S?.paused;
   if (S?.paused) bar.innerHTML = `<b>❚❚ Game paused</b> by ${esc(nameOf(S.paused.by))}. Timers and bots are waiting. <button id="resumeB">▶ Resume</button>`;
@@ -663,7 +669,7 @@ function render() {
       if (playing && S.turn === i) body += `<span class="cd"></span>`;
       if (S.phase === 'return' && pendPay(i)) body += `<div class="note">choosing tribute</div>`;
       if (S.phase === 'return' && pendRet(i)) body += `<div class="note">giving a card back</div>`;
-      if (isBotUid(S.uids[i])) body += `<div class="note">${({ hard: 'hard bot', expert: 'expert bot' })[(S.botLevels || [])[i]] || 'bot'}</div>`;
+      if (isBotUid(S.uids[i])) body += `<div class="note">${({ hard: 'hard bot', expert: 'expert bot' })[(S.botLevels || [])[i]] || 'bot'}${S.away && S.away[i] ? ' (subbed in)' : ''}</div>`;
       else if (online.size && !online.has(S.uids[i])) body += `<div class="note">offline</div>`;
     } else if (!taken) body += `<br><button data-sit="${i}">Sit here</button>`;
     else if (seats[i]?.uid === uid) body += `<div class="note">you</div>`;
@@ -885,6 +891,20 @@ document.addEventListener('click', e => {
     case 'noUndo': denyUndo(); break;
     case 'join': { ls.set('gd6name', $('#nm').value.trim()); const c = $('#jc').value.trim().toUpperCase(); if (/^[A-Z0-9]{4}$/.test(c)) location.hash = 't-' + c; else say('Codes are 4 letters or numbers.', true); break; }
     case 'copy': navigator.clipboard?.writeText(location.href).then(() => say('Invite link copied. Anyone who opens it joins this table.'), () => say('Table code: ' + code)); break;
+    case 'subB': {
+      if (!S) break;
+      const back = myAway();
+      if (back.length && !mySeats().length) {
+        Promise.all(back.map(s => call('subIn', { seat: s }))).then(r => { if (r.some(Boolean)) { refresh(); say('Welcome back! Your seat and cards are yours again.'); } });
+        break;
+      }
+      const s = ctrlSeat();
+      if (s < 0) break;
+      if (!confirm(`Hand ${nameOf(s)}'s seat to an expert bot? It plays your cards until you tap "Take my seat back".`)) break;
+      sel.clear();
+      call('subOut', { seat: s }).then(ok => { if (ok) say('An expert bot is playing your seat. Tap "Take my seat back" any time to return.'); });
+      break;
+    }
     case 'leaveT': location.hash = ''; break;
     case 'start': startGame(); break;
     case 'stand': stand(); break;

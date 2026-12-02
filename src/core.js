@@ -155,6 +155,34 @@
       room.cfg = { ...room.cfg, trib: full.trib };
       return res(room, full);
     }
+    // a player who has to leave can hand their seat to an expert bot, and take it back later.
+    // The bot plays the seat's cards; the player can no longer see them until they come back.
+    if (a === 'subOut') {
+      if (!ownsSeat(seat)) return { err: 'That is not your seat.' };
+      if (full.phase === 'over') return { err: 'The game is over.' };
+      full.away = { ...(full.away || {}), [seat]: uid };
+      full.uids[seat] = BOT.botUid(seat);
+      full.botLevels = full.botLevels || full.uids.map(() => null);
+      full.botLevels[seat] = 'expert';
+      delete full.prev; delete full.undoReq;
+      if (full.host === uid && !full.uids.includes(uid)) {
+        // the host left: the next person still at the table runs the game until the host comes back
+        const next = full.uids.find(u => !BOT.isBot(u));
+        if (next) { full.origHost = full.origHost || uid; full.host = next; }
+      }
+      if (!full.paused) full.turnAt = now;
+      return res(room, full);
+    }
+    if (a === 'subIn') {
+      if (!Number.isInteger(seat) || !full.away || full.away[seat] !== uid) return { err: 'That seat is not yours to take back.' };
+      full.uids[seat] = uid;
+      if (full.botLevels) full.botLevels[seat] = null;
+      delete full.away[seat];
+      if (full.origHost === uid) { full.host = uid; delete full.origHost; }
+      delete full.prev; delete full.undoReq;
+      if (!full.paused) full.turnAt = now;
+      return res(room, full);
+    }
     // anyone at the table can pause or resume; while paused, moves, bots and the timer all wait
     if (a === 'pause') {
       if (mySeat < 0) return { err: 'Only players can pause.' };
@@ -220,7 +248,7 @@
         return commit();
       case 'botMove': {
         // any seated person's page nudges the server when a bot is due; the version check stops double moves
-        if (!full.uids.includes(uid)) return { err: 'Only players can do that.' };
+        if (!full.uids.includes(uid) && !Object.values(full.away || {}).includes(uid)) return { err: 'Only players can do that.' };
         if (req.ver !== room.ver || full.undoReq) return { err: 'stale' };
         if (!BOT.act(full)) return { err: 'stale' };
         return commit();
