@@ -90,6 +90,13 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
       if (n === 5 && J.length === 2 && J[0].r === J[1].r && ranks.length <= 1) {
         out.push({ t: 'fh', n, v: ov(ranks.length ? ranks[0] : L, L), p: 0 });
       }
+      if (n === 5) {
+        // full house with a triple of same-kind jokers (3 small or 3 big, possible with 6+ players):
+        // the pair is any other pair (natural, made with a wild heart, or a pair of the other joker kind)
+        const sm = J.filter(c => c.r === 16).length, bg = J.length - sm;
+        if (J.length === 3 && (sm === 3 || bg === 3) && ranks.length <= 1) out.push({ t: 'fh', n, v: J[0].r, p: 0 });
+        if (J.length === 5 && ((sm === 3 && bg === 2) || (bg === 3 && sm === 2))) out.push({ t: 'fh', n, v: sm === 3 ? 16 : 17, p: 0 });
+      }
       return out;
     }
     if (ranks.length <= 1) {
