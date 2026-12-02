@@ -170,7 +170,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
       if (bigJ >= S.n / 2) {
         S.tribute.push('No tribute: the paying side holds all ' + bigJ + ' big jokers.');
       } else {
-        // Each payer's highest non-wild value; if it comes in several suits the payer picks which one.
+        // Each payer's highest non-wild value; the payer picks which copy (suit) of it to pay.
         const top = g => {
           const cand = hands[g].filter(id => !isWild(P(id), L));
           const v = Math.max(...cand.map(id => ov(P(id).r, L)));
@@ -179,15 +179,10 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
           return { v, opts };
         };
         const gifts = give.map(g => ({ g, ...top(g) })).sort((x, y) => y.v - x.v);
+        // every payer picks their tribute card themselves, even when only one card qualifies,
+        // so nobody can tell from the table whether they held one copy or several
         gifts.forEach((x, k) => {
-          const to = winners[k];
-          if (x.opts.length === 1) {
-            hands[x.g] = hands[x.g].filter(id => id !== x.opts[0]);
-            hands[to].push(x.opts[0]);
-            S.tribute.push({ from: x.g, to, gave: x.opts[0], back: null });
-          } else {
-            S.tribute.push({ from: x.g, to, gave: null, back: null, opts: x.opts });
-          }
+          S.tribute.push({ from: x.g, to: winners[k], gave: null, back: null, opts: x.opts });
         });
         lead = gifts[0].g;
       }

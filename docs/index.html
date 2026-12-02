@@ -205,7 +205,7 @@ select{font:inherit;font-size:16px;min-height:44px;border-radius:12px;border:1.5
       <li>Auto-pass: if it's your turn, you have fewer than 4 cards, and the play on the table uses more cards than you hold, you pass automatically. Only the number of cards counts, never their values.</li>
       <li>When you go out and nobody beats your last play, your next teammate still holding cards leads.</li>
       <li>The hand ends once only one team still has cards. Add up each team's finishing places (1st = 1, 2nd = 2 …); the lower total wins the hand, and a tie goes to the team that went out first. Taking all the top places moves up 3; the rest scale down to +2 or +1. With 4 players this is the usual 1-2 = +3, 1-3 = +2, 1-4 = +1. With 6 players: total 6 = +3, 7–8 = +2, 9–10 = +1.</li>
-      <li>Tribute (done for you): on a +3 every loser pays; otherwise the losing team's last finisher pays (on a +2 with 6 or 8 players, the last two pay). Each payer's best non-wild card goes to a winner (the best card to the winner who finished highest). If that highest card comes in more than one suit, the payer picks which suit to give. Each winner then picks a card of 10 or lower to give back (never a joker or a card of the level being played), and play starts once every card has been returned. No tribute if the payers hold every big joker. The best payer leads.</li>
+      <li>Tribute: on a +3 every loser pays; otherwise the losing team's last finisher pays (on a +2 with 6 or 8 players, the last two pay). Each payer's best non-wild card goes to a winner (the best card to the winner who finished highest). The payer always picks the card to pay themselves (their highest cards are outlined), so nobody can tell whether they held one or several. Each winner then picks a card of 10 or lower to give back (never a joker or a card of the level being played), and play starts once every card has been returned. No tribute if the payers hold every big joker. The best payer leads.</li>
       <li>Win: take a hand while playing your own team's A level.</li>
     </ul>
     <p class="note">Each phone only ever receives its own cards, and the server checks every move.</p>
@@ -762,8 +762,8 @@ function render() {
   let t = msg;
   if (!t && S && S.phase === 'return') {
     const mineT = S.tribute.find(x => typeof x === 'object' && x.to === me), myP = payOf(me);
-    if (myP) t = `Your highest card comes in more than one suit. Pick which one to pay to ${nameOf(myP.to)} (outlined), then tap Pay tribute.`;
-    else if (mineT && !mineT.gave) t = `Waiting for ${nameOf(mineT.from)} to pick which suit to pay you.`;
+    if (myP) t = `Pay tribute to ${nameOf(myP.to)}: pick your highest card (outlined), then tap Pay tribute.`;
+    else if (mineT && !mineT.gave) t = `Waiting for ${nameOf(mineT.from)} to pay you tribute.`;
     else if (mineT && !mineT.back) t = sel.size > 1 ? 'To give back, select just one card (you can still group and sort).' : `You received ${tributeCard(mineT.gave, L)} from ${nameOf(mineT.from)}. Pick one card of 10 or lower to give back, then tap Give back.`;
     else t = S.tribute.filter(x => typeof x === 'object').map(x => !x.gave ? `Waiting for ${nameOf(x.from)} to pick a tribute card for ${nameOf(x.to)}.` : x.back ? `${nameOf(x.to)} gave ${tributeCard(x.back, L)} back to ${nameOf(x.from)}.` : `${nameOf(x.from)} paid ${tributeCard(x.gave, L)} to ${nameOf(x.to)}; waiting for ${nameOf(x.to)} to give a card back.`).join(' ');
   }
