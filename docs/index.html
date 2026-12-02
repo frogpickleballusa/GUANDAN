@@ -909,10 +909,9 @@ document.addEventListener('click', e => {
     case 'clearB': sel.clear(); msg = ''; render(); break;
     case 'groupB': { const me = ctrlSeat(), ids = [...sel]; setGroups(me, [...getGroups(me).map(g => g.filter(x => !sel.has(x))).filter(g => g.length), ids]); sel.clear(); render(); break; }
     case 'ungroupB': {
-      // ungroup every group touched by the selection, and deselect only the cards of those groups
+      // ungroup every group touched by the selection; the cards stay selected
       const me = ctrlSeat(), gs = getGroups(me), hit = gs.filter(g => g.some(x => sel.has(x)));
       setGroups(me, gs.filter(g => !hit.includes(g)));
-      hit.flat().forEach(x => sel.delete(x));
       render(); break;
     }
     case 'histB': showHist = !showHist; render(); break;
