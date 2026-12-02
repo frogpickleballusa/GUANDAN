@@ -140,6 +140,13 @@
 
     // reading the recaps never changes the game; only finished hands are ever in them
     if (a === 'getRecap') return { read: full.recaps || [] };
+    // the host can switch the dealing method at any time; it applies from the next deal
+    if (a === 'setDeal') {
+      if (full.host !== uid) return { err: 'Only the host can change the deal.' };
+      full.deal = req.deal === 'random' ? 'random' : 'balanced';
+      room.cfg = { ...room.cfg, deal: full.deal };
+      return res(room, full);
+    }
     // anyone at the table can pause or resume; while paused, moves, bots and the timer all wait
     if (a === 'pause') {
       if (mySeat < 0) return { err: 'Only players can pause.' };
