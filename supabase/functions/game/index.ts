@@ -174,7 +174,9 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
       const give = out.filter(i => team(i) !== T).slice(-prev.payers).reverse();
       const bigJ = give.reduce((n, g) => n + hands[g].filter(id => id.endsWith('J17')).length, 0);
       lead = out[0];
-      if (bigJ >= S.n / 2) {
+      if (S.trib === 'off') {
+        S.tribute.push('No tribute: the host turned tribute off.');
+      } else if (bigJ >= S.n / 2) {
         S.tribute.push('No tribute: the paying side holds all ' + bigJ + ' big jokers.');
       } else {
         // Each payer's highest non-wild value; the payer picks which copy (suit) of it to pay.
@@ -202,9 +204,9 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
     return S;
   }
 
-  function newGame(names, uids, levels, decl, timer, dealMode) {
+  function newGame(names, uids, levels, decl, timer, dealMode, trib) {
     const lv = [levels?.[0] || 2, levels?.[1] || 2], dc = decl === 1 ? 1 : 0;
-    return deal({ n: names.length, names, uids, levels: lv, L: lv[dc], decl: dc, hand: 1, log: [], winner: null, timer: timer ?? 20, deal: dealMode === 'random' ? 'random' : 'balanced' }, null);
+    return deal({ n: names.length, names, uids, levels: lv, L: lv[dc], decl: dc, hand: 1, log: [], winner: null, timer: timer ?? 20, deal: dealMode === 'random' ? 'random' : 'balanced', trib: trib === 'off' ? 'off' : 'on' }, null);
   }
 
   function finish(S) {
@@ -803,7 +805,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
   function newRoom(code, uid, name) {
     const seats = Array(8).fill(null);
     seats[0] = { uid, name: cleanName(name) };
-    return { code, cfg: { n: 4, levels: [2, 2], decl: 0, host: uid, timer: 20, deal: 'balanced' }, seats, pub: null };
+    return { code, cfg: { n: 4, levels: [2, 2], decl: 0, host: uid, timer: 20, deal: 'balanced', trib: 'on' }, seats, pub: null };
   }
 
   // Public view of the game: everything except hands, the undo snapshot and tribute options.
@@ -892,6 +894,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
           host: room.cfg.host || uid,
           timer: TIMERS.includes(c.timer) ? c.timer : room.cfg.timer,
           deal: c.deal === 'random' ? 'random' : 'balanced',
+          trib: c.trib === 'off' ? 'off' : 'on',
         };
         for (let i = nn; i < 8; i++) room.seats[i] = null;
         return res(room, full);
@@ -901,7 +904,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
         if (!mine.length) return { err: 'Take a seat first.' };
         const sv = room.seats.slice(0, n);
         if (sv.some(s => !s)) return { err: 'Every seat needs a player.' };
-        const g = GD.newGame(sv.map((s, i) => s.name || 'Player ' + (i + 1)), sv.map(s => s.uid), room.cfg.levels, room.cfg.decl, room.cfg.timer, room.cfg.deal);
+        const g = GD.newGame(sv.map((s, i) => s.name || 'Player ' + (i + 1)), sv.map(s => s.uid), room.cfg.levels, room.cfg.decl, room.cfg.timer, room.cfg.deal, room.cfg.trib);
         g.host = sv.some(s => s.uid === room.cfg.host) ? room.cfg.host : sv[0].uid;
         g.botLevels = sv.map(s => (BOT.isBot(s.uid) ? lvl(s.level) : null));
         g.turnAt = now;
@@ -925,6 +928,13 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
       if (full.host !== uid) return { err: 'Only the host can change the deal.' };
       full.deal = req.deal === 'random' ? 'random' : 'balanced';
       room.cfg = { ...room.cfg, deal: full.deal };
+      return res(room, full);
+    }
+    // the host can turn tribute on or off at any time; it applies from the next deal
+    if (a === 'setTrib') {
+      if (full.host !== uid) return { err: 'Only the host can change tribute.' };
+      full.trib = req.trib === 'off' ? 'off' : 'on';
+      room.cfg = { ...room.cfg, trib: full.trib };
       return res(room, full);
     }
     // anyone at the table can pause or resume; while paused, moves, bots and the timer all wait

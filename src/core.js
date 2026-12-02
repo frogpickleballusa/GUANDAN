@@ -23,7 +23,7 @@
   function newRoom(code, uid, name) {
     const seats = Array(8).fill(null);
     seats[0] = { uid, name: cleanName(name) };
-    return { code, cfg: { n: 4, levels: [2, 2], decl: 0, host: uid, timer: 20, deal: 'balanced' }, seats, pub: null };
+    return { code, cfg: { n: 4, levels: [2, 2], decl: 0, host: uid, timer: 20, deal: 'balanced', trib: 'on' }, seats, pub: null };
   }
 
   // Public view of the game: everything except hands, the undo snapshot and tribute options.
@@ -112,6 +112,7 @@
           host: room.cfg.host || uid,
           timer: TIMERS.includes(c.timer) ? c.timer : room.cfg.timer,
           deal: c.deal === 'random' ? 'random' : 'balanced',
+          trib: c.trib === 'off' ? 'off' : 'on',
         };
         for (let i = nn; i < 8; i++) room.seats[i] = null;
         return res(room, full);
@@ -121,7 +122,7 @@
         if (!mine.length) return { err: 'Take a seat first.' };
         const sv = room.seats.slice(0, n);
         if (sv.some(s => !s)) return { err: 'Every seat needs a player.' };
-        const g = GD.newGame(sv.map((s, i) => s.name || 'Player ' + (i + 1)), sv.map(s => s.uid), room.cfg.levels, room.cfg.decl, room.cfg.timer, room.cfg.deal);
+        const g = GD.newGame(sv.map((s, i) => s.name || 'Player ' + (i + 1)), sv.map(s => s.uid), room.cfg.levels, room.cfg.decl, room.cfg.timer, room.cfg.deal, room.cfg.trib);
         g.host = sv.some(s => s.uid === room.cfg.host) ? room.cfg.host : sv[0].uid;
         g.botLevels = sv.map(s => (BOT.isBot(s.uid) ? lvl(s.level) : null));
         g.turnAt = now;
@@ -145,6 +146,13 @@
       if (full.host !== uid) return { err: 'Only the host can change the deal.' };
       full.deal = req.deal === 'random' ? 'random' : 'balanced';
       room.cfg = { ...room.cfg, deal: full.deal };
+      return res(room, full);
+    }
+    // the host can turn tribute on or off at any time; it applies from the next deal
+    if (a === 'setTrib') {
+      if (full.host !== uid) return { err: 'Only the host can change tribute.' };
+      full.trib = req.trib === 'off' ? 'off' : 'on';
+      room.cfg = { ...room.cfg, trib: full.trib };
       return res(room, full);
     }
     // anyone at the table can pause or resume; while paused, moves, bots and the timer all wait

@@ -170,7 +170,9 @@
       const give = out.filter(i => team(i) !== T).slice(-prev.payers).reverse();
       const bigJ = give.reduce((n, g) => n + hands[g].filter(id => id.endsWith('J17')).length, 0);
       lead = out[0];
-      if (bigJ >= S.n / 2) {
+      if (S.trib === 'off') {
+        S.tribute.push('No tribute: the host turned tribute off.');
+      } else if (bigJ >= S.n / 2) {
         S.tribute.push('No tribute: the paying side holds all ' + bigJ + ' big jokers.');
       } else {
         // Each payer's highest non-wild value; the payer picks which copy (suit) of it to pay.
@@ -198,9 +200,9 @@
     return S;
   }
 
-  function newGame(names, uids, levels, decl, timer, dealMode) {
+  function newGame(names, uids, levels, decl, timer, dealMode, trib) {
     const lv = [levels?.[0] || 2, levels?.[1] || 2], dc = decl === 1 ? 1 : 0;
-    return deal({ n: names.length, names, uids, levels: lv, L: lv[dc], decl: dc, hand: 1, log: [], winner: null, timer: timer ?? 20, deal: dealMode === 'random' ? 'random' : 'balanced' }, null);
+    return deal({ n: names.length, names, uids, levels: lv, L: lv[dc], decl: dc, hand: 1, log: [], winner: null, timer: timer ?? 20, deal: dealMode === 'random' ? 'random' : 'balanced', trib: trib === 'off' ? 'off' : 'on' }, null);
   }
 
   function finish(S) {
