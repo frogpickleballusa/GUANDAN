@@ -827,7 +827,8 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
     const out = [];
     for (let i = 0; i < full.n; i++) {
       const t = (full.tribute || []).find(x => typeof x === 'object' && x.from === i && !x.gave && x.opts);
-      out.push({ seat: i, uid: full.uids[i], cards: full.hands[i], opts: t ? t.opts : null });
+      // a player who subbed out keeps seeing their seat's cards (the bot plays them)
+      out.push({ seat: i, uid: (full.away && full.away[i]) || full.uids[i], cards: full.hands[i], opts: t ? t.opts : null });
     }
     return out;
   }

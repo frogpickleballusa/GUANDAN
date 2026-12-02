@@ -312,7 +312,7 @@ function build() {
   const d = JSON.parse(JSON.stringify(pub));
   d.ver = rowVer;
   d.hands = {};
-  for (let i = 0; i < d.n; i++) d.hands[i] = myHands[i] && d.uids[i] === uid ? myHands[i].cards.slice() : Array(d.counts?.[i] || 0).fill('?' + i);
+  for (let i = 0; i < d.n; i++) d.hands[i] = myHands[i] && (d.uids[i] === uid || d.away?.[i] === uid) ? myHands[i].cards.slice() : Array(d.counts?.[i] || 0).fill('?' + i);
   (d.tribute || []).forEach(t => { if (typeof t === 'object' && !t.gave && myHands[t.from]?.opts) t.opts = myHands[t.from].opts; });
   S = d;
 }
@@ -629,7 +629,7 @@ function render() {
   renderLevels();
   if (!code) return;
   $('#tcode').textContent = code;
-  const me = ctrlSeat(), base = me >= 0 ? me : 0, L = S ? S.L : 2;
+  const me = ctrlSeat(), base = me >= 0 ? me : (myAway()[0] ?? 0), L = S ? S.L : 2;
   const playing = S && S.phase === 'play';
   const ended = !!S && (S.phase === 'done' || S.phase === 'over');
   // pause (anyone at the table can pause or resume)
@@ -708,11 +708,16 @@ function render() {
   try { animatePlay(me); } catch (e) { console.warn('animation', e); }   // a broken animation must never stop the page
   // hand
   const hw = $('#handWrap');
-  hw.hidden = !(S && me >= 0 && (S.phase === 'play' || S.phase === 'return'));
+  // subbed out: still show my seat's cards (the bot plays them), without the play buttons
+  const hv = me >= 0 ? me : (myAway()[0] ?? -1), watching = me < 0 && hv >= 0;
+  hw.hidden = !(S && hv >= 0 && (S.phase === 'play' || S.phase === 'return'));
+  hw.querySelector('.big2').hidden = watching;
+  hw.querySelector('.tools').hidden = watching;
   if (!hw.hidden) {
-    const hand = S.hands[me];
+    const hand = S.hands[hv];
+    if (watching) sel.clear();
     [...sel].forEach(id => { if (!hand.includes(id)) sel.delete(id); });
-    const gs = getGroups(me).map(g => g.filter(id => hand.includes(id))).filter(g => g.length);
+    const gs = getGroups(hv).map(g => g.filter(id => hand.includes(id))).filter(g => g.length);
     const inG = new Set(gs.flat());
     const loose = sortBy(hand.filter(id => !inG.has(id)), L);
     const ch = id => cardHTML(id, L, (sel.has(id) ? 'sel' : '') + (dealing && !dealt.has(id) ? ' dealing' : ''));
@@ -777,7 +782,7 @@ function render() {
     else t = S.tribute.filter(x => typeof x === 'object').map(x => !x.gave ? `Waiting for ${nameOf(x.from)} to pick a tribute card for ${nameOf(x.to)}.` : x.back ? `${nameOf(x.to)} gave ${tributeCard(x.back, L)} back to ${nameOf(x.from)}.` : `${nameOf(x.from)} paid ${tributeCard(x.gave, L)} to ${nameOf(x.to)}; waiting for ${nameOf(x.to)} to give a card back.`).join(' ');
   }
   if (!t && S && S.phase === 'play') {
-    if (me < 0) t = 'You are watching this game.';
+    if (me < 0) t = myAway().length ? 'An expert bot is playing your seat (your cards are shown below). Tap ↩ Take my seat back to return.' : 'You are watching this game.';
     else if (S.undoReq) t = 'Play is paused until the host decides.';
     else if (S.turn === me) {
       const c = sel.size ? GD.choose([...sel], L, S.last ? S.last.c : null, S.n) : null;
