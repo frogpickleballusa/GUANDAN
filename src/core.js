@@ -23,7 +23,7 @@
   function newRoom(code, uid, name) {
     const seats = Array(8).fill(null);
     seats[0] = { uid, name: cleanName(name) };
-    return { code, cfg: { n: 4, levels: [2, 2], decl: 0, host: uid, timer: 20, deal: 'balanced', trib: 'on' }, seats, pub: null };
+    return { code, cfg: { n: 4, levels: [2, 2], decl: 0, host: uid, timer: 20, deal: 'balanced', trib: 'off' }, seats, pub: null };
   }
 
   // Public view of the game: everything except hands, the undo snapshot and tribute options.
@@ -106,14 +106,17 @@
         if (!mine.length && room.cfg.host !== uid) return { err: 'Take a seat to change the setup.' };
         const c = req.cfg || {};
         const nn = [4, 6, 8].includes(c.n) ? c.n : room.cfg.n;
+        // 6 players can play as 3 teams of 2, 8 players as 4 teams of 2
+        const nt = (c.teams === 3 || c.teams === 4) && nn === c.teams * 2 ? c.teams : 2;
         room.cfg = {
           n: nn,
-          levels: [RANKS.includes(c.levels?.[0]) ? c.levels[0] : 2, RANKS.includes(c.levels?.[1]) ? c.levels[1] : 2],
-          decl: c.decl === 1 ? 1 : 0,
+          teams: nt,
+          levels: Array.from({ length: nt }, (_, t) => (RANKS.includes(c.levels?.[t]) ? c.levels[t] : 2)),
+          decl: Number.isInteger(c.decl) && c.decl >= 0 && c.decl < nt ? c.decl : 0,
           host: room.cfg.host || uid,
           timer: TIMERS.includes(c.timer) ? c.timer : room.cfg.timer,
           deal: c.deal === 'random' ? 'random' : 'balanced',
-          trib: c.trib === 'off' ? 'off' : 'on',
+          trib: c.trib === 'on' || c.trib === 'place' ? c.trib : 'off',   // tribute is off unless the setup turns it on
         };
         for (let i = nn; i < 8; i++) room.seats[i] = null;
         return res(room, full);
@@ -123,7 +126,7 @@
         if (!mine.length) return { err: 'Take a seat first.' };
         const sv = room.seats.slice(0, n);
         if (sv.some(s => !s)) return { err: 'Every seat needs a player.' };
-        const g = GD.newGame(sv.map((s, i) => s.name || 'Player ' + (i + 1)), sv.map(s => s.uid), room.cfg.levels, room.cfg.decl, room.cfg.timer, room.cfg.deal, room.cfg.trib);
+        const g = GD.newGame(sv.map((s, i) => s.name || 'Player ' + (i + 1)), sv.map(s => s.uid), room.cfg.levels, room.cfg.decl, room.cfg.timer, room.cfg.deal, room.cfg.trib, room.cfg.teams);
         g.host = sv.some(s => s.uid === room.cfg.host) ? room.cfg.host : sv[0].uid;
         g.botLevels = sv.map(s => (BOT.isBot(s.uid) ? lvl(s.level) : null));
         g.turnAt = now;
@@ -152,7 +155,7 @@
     // the host can turn tribute on or off at any time; it applies from the next deal
     if (a === 'setTrib') {
       if (full.host !== uid) return { err: 'Only the host can change tribute.' };
-      full.trib = req.trib === 'off' ? 'off' : 'on';
+      full.trib = req.trib === 'off' || req.trib === 'place' ? req.trib : 'on';
       room.cfg = { ...room.cfg, trib: full.trib };
       return res(room, full);
     }

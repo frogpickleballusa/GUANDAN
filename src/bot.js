@@ -56,7 +56,7 @@
   function decideMedium(S, seat) {
     const hand = S.hands[seat], L = S.L, n = S.n;
     const table = S.last ? S.last.c : null;
-    const team = GD.team;
+    const team = i => GD.team(i, S.teams);
     const cands = candidates(hand, L)
       .map(x => ({ ...x, c: GD.choose(x.ids, L, table, n) }))
       .filter(x => x.c);
@@ -87,7 +87,7 @@
   }
 
   function decideHard(S, seat) {
-    const hand = S.hands[seat], L = S.L, n = S.n, team = GD.team;
+    const hand = S.hands[seat], L = S.L, n = S.n, team = i => GD.team(i, S.teams);
     const table = S.last ? S.last.c : null;
     const live = i => S.hands[i].length > 0;
     const mates = [], opps = [];
@@ -271,7 +271,7 @@
   function decideExpert(S, seat) {
     const X = S._exTune && S._exTune[seat] ? { ...EX, ...S._exTune[seat] } : EX;
     CUR = X;
-    const hand = S.hands[seat], L = S.L, n = S.n, team = GD.team;
+    const hand = S.hands[seat], L = S.L, n = S.n, team = i => GD.team(i, S.teams);
     const table = S.last ? S.last.c : null;
     BOSS = null;
     if (X.MEMORY && S.rec) {

@@ -20,7 +20,7 @@
    COLOUR and TYPE: lacquer red and black, ivory cards, gold accent; three team colours jade, azure, amber. Ma Shan Zheng for 掼蛋, Outfit for everything else.
    LAYOUT: one column: header, table, hand, buttons; results and rules beneath. */
 :root{color-scheme:dark;--bg:#1d0a0c;--lac:#7d1620;--lac2:#5a0e16;--ink:#fbeee0;--mute:#d9b8a8;--gold:#f0c14b;--card:#fffaf0;--cink:#1b1b1b;--red:#c8102e;
---t0:#3ccf9a;--t1:#ffb347}
+--t0:#3ccf9a;--t1:#ffb347;--t2:#62a8ff;--t3:#ff6f91}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:radial-gradient(120% 80% at 50% 0,#3a1015,var(--bg));color:var(--ink);font:16px/1.5 Outfit,system-ui,sans-serif;overflow-x:clip;min-height:100vh}
@@ -108,7 +108,7 @@ input{min-height:44px;border-radius:12px;border:1.5px solid #ffffff33;background
 .rc-rows{margin-top:6px}.rc-row{padding:8px 6px;border-top:1px solid #ffffff14;border-radius:8px}
 .rc-row.acting{background:#f0c14b22}.rc-row.out{opacity:.65}
 .rc-who{display:flex;align-items:center;gap:6px;font-size:14px}.rc-n{margin-left:auto;font-size:12px;color:var(--mute)}
-.rc-dot{width:10px;height:10px;border-radius:50%}.rc-dot.t0{background:var(--t0)}.rc-dot.t1{background:var(--t1)}
+.rc-dot{width:10px;height:10px;border-radius:50%}.rc-dot.t0{background:var(--t0)}.rc-dot.t1{background:var(--t1)}.rc-dot.t2{background:var(--t2)}.rc-dot.t3{background:var(--t3)}
 .rc-cards{display:flex;flex-wrap:wrap;padding:6px 0 0 14px;row-gap:4px}.rc-cards .card{width:28px;height:40px;margin-left:-14px;font-size:11px;padding:2px 0 0 3px;cursor:default;box-shadow:-1px 1px 2px #0005}
 .rc-cards .card .big{font-size:12px;right:2px;bottom:2px}.rc-cards .card.jk,.rc-tcards .card.jk{font-size:8px}
 .rc-empty{font-size:12px;color:var(--mute)}
@@ -191,6 +191,7 @@ select{font:inherit;font-size:16px;min-height:44px;border-radius:12px;border:1.5
     <summary>Rules used here</summary>
     <ul>
       <li>4, 6 or 8 players with one deck per two players, so everyone gets 27 cards. Two teams sit alternately: odd seats are Jade, even seats are Amber. Play goes to the right.</li>
+      <li>3 or 4 teams (6 or 8 players): pick "3 teams of 2" or "4 teams of 2" in the setup. Partners sit across from each other, and each team (Jade, Amber, Azure, Rose) has its own level. The team of the first player out wins the hand and moves up by where the partner finished: 2nd +3, 3rd or 4th +2, later +1. The hand ends as soon as that partner is out; anyone still holding cards is placed by how few they have left. On a +3 the last two players pay tribute, otherwise the last one.</li>
       <li>Each team's starting level is set before the deal (normally 2), along with which team's level the first hand uses. After that, the hand's level is the level of the team that went out first last hand. Level cards rank above A and below the jokers; the red-heart level cards (gold edge, one per deck) are wild and stand in for any card except a joker.</li>
       <li>Plays: single, pair, triple, full house (triple + pair), straight of 5, tube (3 straight pairs), plate (2 straight triples). A can be high or low in a run. Jokers pair or make a triple only with the same kind (small with small, big with big); a triple of same-kind jokers can be the triple of a full house, and ranks above any other full house.</li>
       <li>Bombs beat everything above: 4 of a kind &lt; 5 of a kind &lt; straight flush &lt; 6 of a kind … &lt; all the jokers together (4, 6 or 8 of them).</li>
@@ -205,7 +206,7 @@ select{font:inherit;font-size:16px;min-height:44px;border-radius:12px;border:1.5
       <li>Auto-pass: if it's your turn, you have fewer than 4 cards, and the play on the table uses more cards than you hold, you pass automatically. Only the number of cards counts, never their values.</li>
       <li>When you go out and nobody beats your last play, your next teammate still holding cards leads.</li>
       <li>The hand ends once only one team still has cards. Add up each team's finishing places (1st = 1, 2nd = 2 …); the lower total wins the hand, and a tie goes to the team that went out first. Taking all the top places moves up 3; the rest scale down to +2 or +1. With 4 players this is the usual 1-2 = +3, 1-3 = +2, 1-4 = +1. With 6 players: total 6 = +3, 7–8 = +2, 9–10 = +1.</li>
-      <li>Tribute: on a +3 every loser pays; otherwise the losing team's last finisher pays (on a +2 with 6 or 8 players, the last two pay). Each payer's best non-wild card goes to a winner (the best card to the winner who finished highest). The payer always picks the card to pay themselves (their highest cards are outlined), so nobody can tell whether they held one or several. Each winner then picks a card of 10 or lower to give back (never a joker or a card of the level being played), and play starts once every card has been returned. No tribute if the payers hold every big joker. The best payer leads. The host can turn tribute off (in the setup, or with the Tribute button during a game); then the first player out last hand simply leads the next one.</li>
+      <li>Tribute: on a +3 every loser pays; otherwise the losing team's last finisher pays (on a +2 with 6 or 8 players, the last two pay). Each payer's best non-wild card goes to a winner (the best card to the winner who finished highest). The payer always picks the card to pay themselves (their highest cards are outlined), so nobody can tell whether they held one or several. Each winner then picks a card of 10 or lower to give back (never a joker or a card of the level being played), and play starts once every card has been returned. No tribute if the payers hold every big joker. The best payer leads. The host can turn tribute off (in the setup, or with the Tribute button during a game); then the first player out last hand simply leads the next one. Tribute can also be set to <b>By placement</b>: the top finishers get tribute from the bottom finishers whatever their team, so teammates can pay each other.</li>
       <li>Win: take a hand while playing your own team's A level.</li>
     </ul>
     <p class="note">Each phone only ever receives its own cards, and the server checks every move.</p>
@@ -214,7 +215,7 @@ select{font:inherit;font-size:16px;min-height:44px;border-radius:12px;border:1.5
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
 <script src="config.js?v=c9647eb7"></script>
-<script src="engine.js?v=3fd865ba"></script>
+<script src="engine.js?v=abb7da21"></script>
 <script src="recap.js?v=facfd8ef"></script>
 <script>
 {
@@ -222,7 +223,11 @@ const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const RK = r => ({11:'J',12:'Q',13:'K',14:'A'}[r] || String(r));
 const SY = {S:'♠',H:'♥',C:'♣',D:'♦'};
-const TN = ['Jade','Amber'];
+const TN = ['Jade', 'Amber', 'Azure', 'Rose'];
+// number of teams (2, or 3-4 teams of 2) and the team of a seat
+const NT = () => (S ? S.teams : cfg.teams) || 2;
+const TM = i => GD.team(i, NT());
+const TRIB = { on: 'On', place: 'By placement', off: 'Off' };
 const posOf = (k, n) => {
   const a = (90 - k * 360 / n) * Math.PI / 180, sn = Math.sin(a);
   if (Math.abs(sn) > 0.99) {
@@ -238,7 +243,7 @@ const NAMES = {'1':'Single','2':'Pair','3':'Triple',fh:'Full house',st:'Straight
 const ls = { get(k){ try { return localStorage.getItem(k); } catch(e) { return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e) {} } };
 
 const E8 = () => Array(8).fill(null);
-let uid = null, code = null, seats = E8(), S = null, cfg = { n: 4, levels: [2, 2], decl: 0, timer: 20, deal: 'balanced', trib: 'on' };
+let uid = null, code = null, seats = E8(), S = null, cfg = { n: 4, levels: [2, 2], decl: 0, timer: 20, deal: 'balanced', trib: 'off' };
 let handDown = false, swallowTap = 0, dealing = false, dealt = new Set(), dealtKey = null;
 let preplay = new Map(), pre = new Set(), showHist = false, wasMine = false;
 let pn = {}, bySuit = ls.get('gd6suit') === '1';
@@ -252,10 +257,11 @@ function cardHTML(id, L, cls = '') {
 }
 const comboText = c => c ? `${NAMES[c.t]}${c.t === 'bomb' ? ' ×' + c.n : ''}` : '';
 const place = n => ['1st','2nd','3rd','4th','5th','6th'][n];
-const teamDot = i => `<span class="dot" style="background:var(--t${GD.team(i)})"></span>`;
+const teamDot = i => `<span class="dot" style="background:var(--t${TM(i)})"></span>`;
 const seatName = i => seats[i] ? (seats[i].name || pn[seats[i].uid] || 'Player ' + (i + 1)) : '';
 const nameOf = i => (S ? S.names[i] : seatName(i)) || 'Seat ' + (i + 1);
 const N = () => S ? S.n : cfg.n;
+const ordinal = k => k + (['th', 'st', 'nd', 'rd'][(k % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][k % 100] || 'th');
 const owners = () => S ? S.uids : seats.slice(0, N()).map(s => s?.uid || null);
 const mySeats = () => owners().map((u, i) => u === uid ? i : -1).filter(i => i >= 0);
 // seats I handed to a bot and can take back
@@ -485,7 +491,7 @@ async function refresh() {
   } catch (e) {}
 }
 function route() {
-  unsubs.forEach(u => u()); unsubs = []; S = null; pub = null; myHands = {}; rowVer = -1; seats = E8(); cfg = { n: 4, levels: [2, 2], decl: 0, timer: 20, deal: 'balanced', trib: 'on' }; sel.clear(); msg = '';
+  unsubs.forEach(u => u()); unsubs = []; S = null; pub = null; myHands = {}; rowVer = -1; seats = E8(); cfg = { n: 4, levels: [2, 2], decl: 0, timer: 20, deal: 'balanced', trib: 'off' }; sel.clear(); msg = '';
   const m = location.hash.match(/^#t-([A-Z0-9]{4})$/);
   code = m ? m[1] : null;
   if (code && sb) {
@@ -560,7 +566,7 @@ setInterval(() => { if (code && sb && live && S && S.phase !== 'over' && Date.no
 
 async function sit(i) {
   const nm = ($('#nm').value || ls.get('gd6name') || '').trim();
-  if (await call('sit', { seat: i, name: nm })) say(`You sat in seat ${i + 1}, team ${TN[GD.team(i)]}.`);
+  if (await call('sit', { seat: i, name: nm })) say(`You sat in seat ${i + 1}, team ${TN[TM(i)]}.`);
 }
 async function fillAll() {
   if (await call('fill')) say('Test mode: you hold every empty seat and play whoever is up.');
@@ -617,7 +623,7 @@ function renderLevels() {
   const lv = S ? S.levels : cfg.levels, dc = S ? S.decl : cfg.decl;
   $('#sub').textContent = `Guandan · ${N()} players · ${N() / 2} decks`;
   if (!code) { el.innerHTML = ''; return; }
-  el.innerHTML = [0,1].map(t => `<span class="${dc === t ? 'on' : ''}"><span class="dot" style="background:var(--t${t})"></span>${TN[t]} ${RK(lv[t])}</span>`).join('');
+  el.innerHTML = Array.from({ length: NT() }, (_, t) => t).map(t => `<span class="${dc === t ? 'on' : ''}"><span class="dot" style="background:var(--t${t})"></span>${TN[t]} ${RK(lv[t])}</span>`).join('');
 }
 
 function render() {
@@ -641,7 +647,7 @@ function render() {
   if (S) db.textContent = 'Deal: ' + (S.deal === 'random' ? 'Fully random' : 'Balanced');
   const tb = $('#tribB');
   tb.hidden = db.hidden;
-  if (S) tb.textContent = 'Tribute: ' + (S.trib === 'off' ? 'Off' : 'On');
+  if (S) tb.textContent = 'Tribute: ' + (TRIB[S.trib] || 'On');
   pb.textContent = S?.paused ? '▶ Resume' : '❚❚ Pause';
   // sub out: hand my seat to an expert bot (or take it back)
   const sbB = $('#subB');
@@ -679,7 +685,7 @@ function render() {
   let mid = '';
   if (!S) {
     const k = seats.slice(0, n).filter(Boolean).length;
-    mid = `<div><b>${k} of ${n} seated</b></div><div class="note">Pick a seat. Every other seat is your team.</div>`;
+    mid = `<div><b>${k} of ${n} seated</b></div><div class="note">Pick a seat. ${NT() > 2 ? 'Your partner sits across from you.' : 'Every other seat is your team.'}</div>`;
     if (k === n && mySeats().length) mid += `<button id="start" style="margin-top:8px">Deal</button>`;
     else if (mySeats().length) mid += `<button class="ghost" id="stand" style="margin-top:8px">Stand up</button>`;
     if (k < n) mid += `<div><button class="ghost" id="fill" style="margin-top:8px;font-size:13px">Test alone</button></div>`;
@@ -800,7 +806,7 @@ function render() {
     const r = S.result;
     res.innerHTML = `<div class="panel"><h2>${S.phase === 'over' ? `Team ${TN[r.T]} wins the game!` : `Hand ${S.hand} result`}</h2>
       <ol>${r.out.map(i => `<li>${teamDot(i)}${esc(nameOf(i))}</li>`).join('')}</ol>
-      <p>${S.phase === 'over' ? `They won the hand at their own level A (place total ${r.sum}).` : `Team ${TN[r.T]} wins the hand (place total ${r.sum}) and moves up ${r.up}: ${RK(r.before)} → ${RK(r.after)}. Next hand is played at ${RK(r.after)}.`}</p>
+      <p>${S.phase === 'over' ? `They won the hand at their own level A${NT() > 2 ? '' : ` (place total ${r.sum})`}.` : `Team ${TN[r.T]} wins the hand (${NT() > 2 ? `partner finished ${ordinal(r.sum - 1)}` : `place total ${r.sum}`}) and moves up ${r.up}: ${RK(r.before)} → ${RK(r.after)}. Next hand is played at ${RK(r.after)}.`}</p>
       ${leftHTML(r, L)}
       <div class="bar">${isHost() ? (S.phase === 'over' ? '<button id="newG">Back to setup for a new game</button>' : '<button id="nextH">Deal next hand</button>') : `<p class="note" style="margin:0">Waiting for ${esc(hostName())} (host) to ${S.phase === 'over' ? 'start a new game' : 'deal the next hand'}.</p>`}
       <button class="ghost" id="recapB">🔍 Recap</button></div></div>`;
@@ -823,7 +829,7 @@ async function openRecap(hand) {
   const r = await call('getRecap');
   if (!r || !Array.isArray(r.data)) { layer.hidden = true; return; }
   GDRecap.mount(layer, r.data, {
-    card: (id, L) => cardHTML(id, L), me: ctrlSeat(), team: GD.team, teamName: t => 'Team ' + TN[t], hand,
+    card: (id, L) => cardHTML(id, L), me: ctrlSeat(), team: TM, teamName: t => 'Team ' + TN[t], hand,
     onClose: () => { layer.hidden = true; },
   });
 }
@@ -839,12 +845,12 @@ function renderSetup() {
   el.innerHTML = `<h2>Game setup</h2>
     <div class="setup">
       <label>Players<select id="cfN" data-cfg="1" ${dis}>${opt([4, 6, 8], cfg.n, v => `${v} players · ${v / 2} decks`)}</select></label>
-      <label><span><span class="dot" style="background:var(--t0)"></span>Jade starts on</span><select id="cfL0" data-cfg="1" ${dis}>${opt(RANKS, cfg.levels[0], RK)}</select></label>
-      <label><span><span class="dot" style="background:var(--t1)"></span>Amber starts on</span><select id="cfL1" data-cfg="1" ${dis}>${opt(RANKS, cfg.levels[1], RK)}</select></label>
-      <label>First hand uses<select id="cfD" data-cfg="1" ${dis}>${opt([0, 1], cfg.decl, v => `${TN[v]}'s level`)}</select></label>
+      ${cfg.n > 4 ? `<label>Teams<select id="cfTeams" data-cfg="1" ${dis}>${opt([2, cfg.n / 2], NT(), v => v === 2 ? `2 teams of ${cfg.n / 2}` : `${v} teams of 2`)}</select></label>` : ''}
+      ${Array.from({ length: NT() }, (_, t) => `<label><span><span class="dot" style="background:var(--t${t})"></span>${TN[t]} starts on</span><select id="cfL${t}" data-cfg="1" ${dis}>${opt(RANKS, cfg.levels[t] || 2, RK)}</select></label>`).join('')}
+      <label>First hand uses<select id="cfD" data-cfg="1" ${dis}>${opt(Array.from({ length: NT() }, (_, t) => t), cfg.decl, v => `${TN[v]}'s level`)}</select></label>
       <label>Turn timer<select id="cfT" data-cfg="1" ${dis}>${opt(TIMERS, cfg.timer ?? 20, v => v ? v + ' seconds' : 'Off')}</select></label>
       <label>Deal<select id="cfDeal" data-cfg="1" ${dis}>${opt(['balanced', 'random'], cfg.deal === 'random' ? 'random' : 'balanced', v => v === 'random' ? 'Fully random' : 'Balanced (teams get similar bombs)')}</select></label>
-      <label>Tribute<select id="cfTrib" data-cfg="1" ${dis}>${opt(['on', 'off'], cfg.trib === 'off' ? 'off' : 'on', v => v === 'off' ? 'Off (no tribute between hands)' : 'On')}</select></label>
+      <label>Tribute<select id="cfTrib" data-cfg="1" ${dis}>${opt(['off', 'on', 'place'], TRIB[cfg.trib] ? cfg.trib : 'off', v => ({ on: 'On (only between opposing teams)', place: 'By placement (teammates can pay each other)', off: 'Off (no tribute between hands)' })[v])}</select></label>
     </div>
     <h2 style="font-size:18px">At the table · ${seats.slice(0, cfg.n).filter(Boolean).length} of ${cfg.n}</h2>
     <ol style="margin-top:4px">${seats.slice(0, cfg.n).map((st, i) => `<li>${teamDot(i)}${st ? `<b>${esc(seatName(i))}</b>${st.uid === uid ? ' (you)' : isBotUid(st.uid) ? (ed ? ` <select class="botlv" data-botlv="${i}" aria-label="Bot level"><option value="medium" ${!['hard', 'expert'].includes(st.level) ? 'selected' : ''}>Medium bot</option><option value="hard" ${st.level === 'hard' ? 'selected' : ''}>Hard bot</option><option value="expert" ${st.level === 'expert' ? 'selected' : ''}>Expert bot</option></select>` : ` (${st.level === 'hard' || st.level === 'expert' ? st.level : 'medium'} bot)`) : ''}` : '<span class="note">open seat</span>'} <span class="note">· ${TN[GD.team(i)]}</span></li>`).join('')}</ol>
@@ -951,8 +957,9 @@ document.addEventListener('click', e => {
     case 'pastB': openRecap(); break;
     case 'pauseB': call(S?.paused ? 'resume' : 'pause'); break;
     case 'tribB': {
-      const next = S?.trib === 'off' ? 'on' : 'off';
-      call('setTrib', { trib: next }).then(ok => { if (ok) say(next === 'off' ? 'From the next hand: no tribute. The first player out last hand leads.' : 'From the next hand: tribute is back on.'); });
+      // cycles On -> By placement -> Off
+      const next = ({ on: 'place', place: 'off', off: 'on' })[S?.trib || 'on'];
+      call('setTrib', { trib: next }).then(ok => { if (ok) say(next === 'off' ? 'From the next hand: no tribute. The first player out last hand leads.' : next === 'place' ? 'From the next hand: tribute by placement. The top finishers get tribute from the bottom finishers, even from a teammate.' : 'From the next hand: tribute is on (only paid between opposing teams).'); });
       break;
     }
     case 'dealB': {
@@ -971,7 +978,8 @@ document.addEventListener('change', e => {
   if (t.dataset.botlv) return call('botLevel', { seat: +t.dataset.botlv, level: t.value });
   if (t.id === 'nm2') return rename(t.value.trim());
   if (!t.dataset.cfg) return;
-  const c = { n: +$('#cfN').value, levels: [+$('#cfL0').value, +$('#cfL1').value], decl: +$('#cfD').value, timer: +$('#cfT').value, deal: $('#cfDeal').value, trib: $('#cfTrib').value };
+  const n = +$('#cfN').value, tsel = $('#cfTeams'), teams = n > 4 && tsel && +tsel.value === n / 2 ? n / 2 : 2;
+  const c = { n, teams, levels: Array.from({ length: teams }, (_, t) => +($('#cfL' + t)?.value || 2)), decl: Math.min(+$('#cfD').value, teams - 1), timer: +$('#cfT').value, deal: $('#cfDeal').value, trib: $('#cfTrib').value };
   cfg = c; render(); saveCfg(c);
 });
 window.addEventListener('hashchange', route);

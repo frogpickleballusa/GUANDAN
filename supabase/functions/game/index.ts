@@ -7,7 +7,8 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 (function (G) {
   const SUITS = ['S', 'H', 'C', 'D'];
   const P = id => ({ id, d: id[0], s: id[1], r: +id.slice(2) });
-  const team = i => i % 2;
+  // team of a seat: partners sit evenly around the table (2 teams: every other seat; 3 or 4 teams of 2: opposite seats)
+  const team = (i, nt) => i % (nt || 2);
   const ov = (r, L) => (r === L ? 15 : r);
   const isWild = (c, L) => c.s === 'H' && c.r === L;
   const seq0 = n => Array.from({ length: n }, (_, i) => i);
@@ -23,8 +24,10 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
     return a;
   }
   // Rough power of a dealt team: bombs (4+ of a rank), wild hearts and jokers.
-  function teamPower(hands, n, L) {
-    const pw = [0, 0];
+  function teamPower(hands, n, L, nt) {
+    nt = nt || 2;
+    const team = i => i % nt;
+    const pw = Array(nt).fill(0);
     for (let i = 0; i < n; i++) {
       const cnt = {};
       for (const id of hands[i]) {
@@ -35,21 +38,21 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
       }
       for (const k in cnt) if (cnt[k] >= 4) pw[team(i)] += 1 + (cnt[k] - 4) * 0.4;
     }
-    let jk = [0, 0];
+    const jk = Array(nt).fill(0);
     for (let i = 0; i < n; i++) jk[team(i)] += hands[i].filter(id => id[1] === 'J').length;
-    if (jk[0] === n) pw[0] += 2; if (jk[1] === n) pw[1] += 2;   // a whole set of jokers is a joker bomb
+    jk.forEach((c, t) => { if (c === n) pw[t] += 2; });   // a whole set of jokers is a joker bomb
     return pw;
   }
   // Balanced deal: shuffle up to 150 times and keep the first deal whose teams are close in power
   // (or the closest one seen). The cards are still randomly shuffled; only lopsided deals are thrown out.
-  function dealCards(n, L, balanced) {
+  function dealCards(n, L, balanced, nt) {
     let best = null;
     for (let t = 0; t < (balanced ? 150 : 1); t++) {
       const cards = shuffle(deck(n / 2));
       const hands = {};
       for (let i = 0; i < n; i++) hands[i] = cards.slice(i * 27, i * 27 + 27);
       if (!balanced) return hands;
-      const pw = teamPower(hands, n, L), gap = Math.abs(pw[0] - pw[1]);
+      const pw = teamPower(hands, n, L, nt), gap = Math.max(...pw) - Math.min(...pw);
       if (!best || gap < best.gap) best = { hands, gap };
       if (gap <= 0.5) break;
     }
@@ -149,8 +152,15 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
   }
 
   // How a finished hand scores: lower total of finishing places wins (tie: team of 1st).
-  function score(out) {
+  function score(out, nt) {
     const n = out.length, k = n / 2;
+    if (nt > 2) {
+      // 3 or 4 teams of 2: the team of the first player out wins the hand; the partner's place sets the jump
+      // (2nd: +3, 3rd or 4th: +2, later: +1). On a +3 the last two players pay tribute, otherwise the last one.
+      const W = out[0] % nt, p = out.findIndex((i, x) => x > 0 && i % nt === W) + 1;
+      const up = p === 2 ? 3 : p <= 4 ? 2 : 1;
+      return { T: W, sum: 1 + p, up, payers: up === 3 ? 2 : 1 };
+    }
     const sum = t => out.reduce((a, i, x) => a + (team(i) === t ? x + 1 : 0), 0);
     const s0 = sum(0), s1 = sum(1);
     const T = s0 < s1 ? 0 : s1 < s0 ? 1 : team(out[0]);
@@ -162,7 +172,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
   }
 
   function deal(S, prev) {
-    const hands = dealCards(S.n, S.L, S.deal !== 'random');
+    const hands = dealCards(S.n, S.L, S.deal !== 'random', S.teams);
     S.hands = hands;
     S.last = null; S.passed = []; S.out = []; S.result = null;
     S.tribute = []; S.log = [];
@@ -170,12 +180,15 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
     let lead = Math.floor(Math.random() * S.n);
     if (prev) {
       const L = S.L, out = prev.out, T = prev.T;
-      const winners = out.filter(i => team(i) === T).slice(0, prev.payers);
-      const give = out.filter(i => team(i) !== T).slice(-prev.payers).reverse();
+      // who pays whom: normally the losing side's last finishers pay the winning team's top finishers;
+      // "by placement" pairs the top finishers with the bottom ones whatever their team (teammates can pay each other)
+      const byPlace = S.trib === 'place';
+      const winners = byPlace ? out.slice(0, prev.payers) : out.filter(i => team(i, S.teams) === T).slice(0, prev.payers);
+      const give = (byPlace ? out : out.filter(i => team(i, S.teams) !== T)).slice(-prev.payers).reverse();
       const bigJ = give.reduce((n, g) => n + hands[g].filter(id => id.endsWith('J17')).length, 0);
       lead = out[0];
       if (S.trib === 'off') {
-        S.tribute.push('No tribute: the host turned tribute off.');
+        S.tribute.push('No tribute: tribute is turned off.');
       } else if (bigJ >= S.n / 2) {
         S.tribute.push('No tribute: the paying side holds all ' + bigJ + ' big jokers.');
       } else {
@@ -204,9 +217,10 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
     return S;
   }
 
-  function newGame(names, uids, levels, decl, timer, dealMode, trib) {
-    const lv = [levels?.[0] || 2, levels?.[1] || 2], dc = decl === 1 ? 1 : 0;
-    return deal({ n: names.length, names, uids, levels: lv, L: lv[dc], decl: dc, hand: 1, log: [], winner: null, timer: timer ?? 20, deal: dealMode === 'random' ? 'random' : 'balanced', trib: trib === 'off' ? 'off' : 'on' }, null);
+  function newGame(names, uids, levels, decl, timer, dealMode, trib, teams) {
+    const n = names.length, nt = (teams === 3 || teams === 4) && n === teams * 2 ? teams : 2;
+    const lv = Array.from({ length: nt }, (_, t) => levels?.[t] || 2), dc = Number.isInteger(decl) && decl >= 0 && decl < nt ? decl : 0;
+    return deal({ n, names, uids, teams: nt, levels: lv, L: lv[dc], decl: dc, hand: 1, log: [], winner: null, timer: timer ?? 20, deal: dealMode === 'random' ? 'random' : 'balanced', trib: trib === 'off' || trib === 'place' ? trib : 'on' }, null);
   }
 
   function finish(S) {
@@ -215,8 +229,14 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
     for (let k = 0; k < S.n; k++) if (S.hands[k].length) left[k] = S.hands[k].slice();
     const lastPlay = S.last ? clone(S.last) : null;
     let i = S.out.length ? S.out[S.out.length - 1] : 0;
+    if (S.teams > 2) {
+      // 3-4 teams: players still holding cards are placed by how few cards they have left (ties: playing order)
+      const rem = [];
+      while (active(S).length) { i = nextActive(S, i); rem.push({ i, c: S.hands[i].length }); S.hands[i] = []; }
+      rem.sort((a, b) => a.c - b.c).forEach(x => S.out.push(x.i));
+    }
     while (active(S).length) { i = nextActive(S, i); S.out.push(i); S.hands[i] = []; }
-    const sc = score(S.out), T = sc.T;
+    const sc = score(S.out, S.teams), T = sc.T;
     const before = S.levels[T];
     let won = false;
     if (S.decl === T && S.L === 14) { won = true; S.winner = T; }
@@ -244,7 +264,9 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
     S.autoPassed = [];
     if (!S.hands[seat].length) S.out.push(seat);
     record(S, { s: seat, t: 'play', ids: S.last.ids, c: S.last.c });
-    if (new Set(active(S).map(team)).size <= 1) { finish(S); return null; }
+    if (new Set(active(S).map(i => team(i, S.teams))).size <= 1) { finish(S); return null; }
+    // 3-4 teams: the hand is settled once the first player out's partner is out too
+    if (S.teams > 2 && S.out.length >= 2 && S.out.slice(1).some(i => team(i, S.teams) === team(S.out[0], S.teams))) { finish(S); return null; }
     S.turn = nextActive(S, seat);
     advance(S);
     return null;
@@ -285,7 +307,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
       let lead = S.hands[w].length ? w : -1;
       if (lead < 0) {
         lead = nextActive(S, w);
-        for (let k = 1; k < S.n; k++) { const j = (w + k) % S.n; if (team(j) === team(w) && S.hands[j].length) { lead = j; break; } }
+        for (let k = 1; k < S.n; k++) { const j = (w + k) % S.n; if (team(j, S.teams) === team(w, S.teams) && S.hands[j].length) { lead = j; break; } }
       }
       S.last = null; S.passed = []; S.turn = lead;
     } else {
@@ -410,7 +432,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
   function decideMedium(S, seat) {
     const hand = S.hands[seat], L = S.L, n = S.n;
     const table = S.last ? S.last.c : null;
-    const team = GD.team;
+    const team = i => GD.team(i, S.teams);
     const cands = candidates(hand, L)
       .map(x => ({ ...x, c: GD.choose(x.ids, L, table, n) }))
       .filter(x => x.c);
@@ -441,7 +463,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
   }
 
   function decideHard(S, seat) {
-    const hand = S.hands[seat], L = S.L, n = S.n, team = GD.team;
+    const hand = S.hands[seat], L = S.L, n = S.n, team = i => GD.team(i, S.teams);
     const table = S.last ? S.last.c : null;
     const live = i => S.hands[i].length > 0;
     const mates = [], opps = [];
@@ -625,7 +647,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
   function decideExpert(S, seat) {
     const X = S._exTune && S._exTune[seat] ? { ...EX, ...S._exTune[seat] } : EX;
     CUR = X;
-    const hand = S.hands[seat], L = S.L, n = S.n, team = GD.team;
+    const hand = S.hands[seat], L = S.L, n = S.n, team = i => GD.team(i, S.teams);
     const table = S.last ? S.last.c : null;
     BOSS = null;
     if (X.MEMORY && S.rec) {
@@ -805,7 +827,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
   function newRoom(code, uid, name) {
     const seats = Array(8).fill(null);
     seats[0] = { uid, name: cleanName(name) };
-    return { code, cfg: { n: 4, levels: [2, 2], decl: 0, host: uid, timer: 20, deal: 'balanced', trib: 'on' }, seats, pub: null };
+    return { code, cfg: { n: 4, levels: [2, 2], decl: 0, host: uid, timer: 20, deal: 'balanced', trib: 'off' }, seats, pub: null };
   }
 
   // Public view of the game: everything except hands, the undo snapshot and tribute options.
@@ -888,14 +910,17 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
         if (!mine.length && room.cfg.host !== uid) return { err: 'Take a seat to change the setup.' };
         const c = req.cfg || {};
         const nn = [4, 6, 8].includes(c.n) ? c.n : room.cfg.n;
+        // 6 players can play as 3 teams of 2, 8 players as 4 teams of 2
+        const nt = (c.teams === 3 || c.teams === 4) && nn === c.teams * 2 ? c.teams : 2;
         room.cfg = {
           n: nn,
-          levels: [RANKS.includes(c.levels?.[0]) ? c.levels[0] : 2, RANKS.includes(c.levels?.[1]) ? c.levels[1] : 2],
-          decl: c.decl === 1 ? 1 : 0,
+          teams: nt,
+          levels: Array.from({ length: nt }, (_, t) => (RANKS.includes(c.levels?.[t]) ? c.levels[t] : 2)),
+          decl: Number.isInteger(c.decl) && c.decl >= 0 && c.decl < nt ? c.decl : 0,
           host: room.cfg.host || uid,
           timer: TIMERS.includes(c.timer) ? c.timer : room.cfg.timer,
           deal: c.deal === 'random' ? 'random' : 'balanced',
-          trib: c.trib === 'off' ? 'off' : 'on',
+          trib: c.trib === 'on' || c.trib === 'place' ? c.trib : 'off',   // tribute is off unless the setup turns it on
         };
         for (let i = nn; i < 8; i++) room.seats[i] = null;
         return res(room, full);
@@ -905,7 +930,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
         if (!mine.length) return { err: 'Take a seat first.' };
         const sv = room.seats.slice(0, n);
         if (sv.some(s => !s)) return { err: 'Every seat needs a player.' };
-        const g = GD.newGame(sv.map((s, i) => s.name || 'Player ' + (i + 1)), sv.map(s => s.uid), room.cfg.levels, room.cfg.decl, room.cfg.timer, room.cfg.deal, room.cfg.trib);
+        const g = GD.newGame(sv.map((s, i) => s.name || 'Player ' + (i + 1)), sv.map(s => s.uid), room.cfg.levels, room.cfg.decl, room.cfg.timer, room.cfg.deal, room.cfg.trib, room.cfg.teams);
         g.host = sv.some(s => s.uid === room.cfg.host) ? room.cfg.host : sv[0].uid;
         g.botLevels = sv.map(s => (BOT.isBot(s.uid) ? lvl(s.level) : null));
         g.turnAt = now;
@@ -934,7 +959,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
     // the host can turn tribute on or off at any time; it applies from the next deal
     if (a === 'setTrib') {
       if (full.host !== uid) return { err: 'Only the host can change tribute.' };
-      full.trib = req.trib === 'off' ? 'off' : 'on';
+      full.trib = req.trib === 'off' || req.trib === 'place' ? req.trib : 'on';
       room.cfg = { ...room.cfg, trib: full.trib };
       return res(room, full);
     }
