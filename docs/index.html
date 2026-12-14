@@ -46,7 +46,10 @@ input{min-height:44px;border-radius:12px;border:1.5px solid #ffffff33;background
 .felt::before{content:"";position:absolute;left:50%;top:50%;width:min(66%,290px);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(70% 60% at 50% 35%,var(--lac),var(--lac2));box-shadow:inset 0 0 0 6px #2a0508,inset 0 0 0 8px #f0c14b55,0 18px 40px #0009}
 .seat{position:absolute;transform:translate(-50%,-50%);width:clamp(72px,20vw,108px);padding:3px 5px;border-radius:10px;background:#140507e6;border:2px solid #ffffff22;text-align:center;font-size:11px;line-height:1.25;z-index:2}
 .seat b{display:block;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.seat.turn{border-color:var(--gold);box-shadow:0 0 0 4px #f0c14b44}
+.seat.turn{border-color:var(--gold);box-shadow:0 0 0 4px #f0c14b55,0 0 18px #f0c14b88;background:linear-gradient(#5a1a0ef2,#2a0a06f2);transform:translate(-50%,-50%) scale(1.14);z-index:3;animation:turnGlow 1.4s ease-in-out infinite}
+.seat.turn b{font-size:15px;color:var(--gold);text-shadow:0 0 8px #f0c14b99}
+@keyframes turnGlow{50%{box-shadow:0 0 0 6px #f0c14b77,0 0 26px #f0c14bbb}}
+@media (prefers-reduced-motion:reduce){.seat.turn{animation:none}}
 .seat .n{font-size:16px;font-weight:700}
 .seat button{min-height:34px;padding:0 8px;font-size:13px;margin-top:3px}
 .mid{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(62%,260px);text-align:center;z-index:1}
