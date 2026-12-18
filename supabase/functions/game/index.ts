@@ -176,6 +176,8 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
     S.hands = hands;
     S.last = null; S.passed = []; S.out = []; S.result = null;
     S.tribute = []; S.log = [];
+    // a fresh id for every deal, so card groups players made in an earlier hand or game never carry over
+    S.dealId = Date.now().toString(36) + rnd(2176782336).toString(36);
     // a brand-new game: a random player leads the first hand (later hands are led by the tribute payer or the winner)
     let lead = Math.floor(Math.random() * S.n);
     if (prev) {

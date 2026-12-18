@@ -218,7 +218,7 @@ select{font:inherit;font-size:16px;min-height:44px;border-radius:12px;border:1.5
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
 <script src="config.js?v=c9647eb7"></script>
-<script src="engine.js?v=abb7da21"></script>
+<script src="engine.js?v=b78046fe"></script>
 <script src="recap.js?v=facfd8ef"></script>
 <script>
 {
@@ -861,9 +861,18 @@ function renderSetup() {
     ${mySeats().length ? `<label style="display:grid;gap:4px;font-size:14px;font-weight:600;margin-bottom:12px">Your name at this table<input id="nm2" maxlength="16" value="${esc(ls.get('gd6name') || '')}" placeholder="Shown to everyone"></label>` : ''}
     <p class="note">${ed ? 'Anyone seated can change these until the deal. Lowering the player count frees the extra seats.' : 'Take a seat to change the setup.'}</p>`;
 }
-const gkey = seat => `gd6g-${code}-${S?.hand}-${seat}`;
+// card groups belong to one deal (a new game restarts the hand count, so the hand number alone isn't enough)
+const gkey = seat => `gd6g-${code}-${S?.dealId || S?.hand}-${seat}`;
+// when a new deal arrives, forget the groups saved for this table's older deals
+let gDeal = null;
+function pruneGroups() {
+  if (!S?.dealId || S.dealId === gDeal) return;
+  gDeal = S.dealId;
+  try { Object.keys(localStorage).filter(k => k.startsWith(`gd6g-${code}-`) && !k.startsWith(`gd6g-${code}-${S.dealId}-`)).forEach(k => localStorage.removeItem(k)); } catch (e) {}
+}
 const gmem = {};
 function getGroups(seat) {
+  pruneGroups();
   const k = gkey(seat);
   if (!(k in gmem)) { try { gmem[k] = JSON.parse(ls.get(k) || '[]'); } catch (e) { gmem[k] = []; } if (!Array.isArray(gmem[k])) gmem[k] = []; }
   return gmem[k];
